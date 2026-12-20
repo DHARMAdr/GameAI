@@ -77,11 +77,16 @@ export class Vegetation {
     this.K = makeKinds();
     this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
     this.matTwo = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
+    this.burned = [];                                   // circles {x,z,r} where spells destroyed plants (see destroy())
     this.chunks = new Map(); this.queue = []; this.timer = 0; this.last = new THREE.Vector2(1e9, 1e9);
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.p = new THREE.Vector3(); this.s = new THREE.Vector3(); this.c = new THREE.Color();
     state.world.editListeners.push((e) => this.invalidate(e.x, e.z, e.r));
   }
   invalidate(x, z, r) { for (const [k, ch] of this.chunks) { const [cx, cz] = k.split('_').map(Number); if (x + r > cx * CH && x - r < (cx + 1) * CH && z + r > cz * CH && z - r < (cz + 1) * CH) { this.drop(k); this.last.set(1e9, 1e9); } } }
+  /* A spell destroyed everything green in a circle: remember it and rebuild the chunks it touches.
+     buildChunk() skips plants inside any burned circle, so trees, bushes and grass disappear. */
+  destroy(x, z, r) { this.burned.push({ x, z, r }); if (this.burned.length > 200) this.burned.shift(); this.invalidate(x, z, r + 2); }
+  isBurned(x, z) { for (const b of this.burned) if ((b.x - x) ** 2 + (b.z - z) ** 2 < b.r * b.r) return true; return false; }
   drop(k) { const ch = this.chunks.get(k); if (!ch) return; for (const m of ch.meshes) { this.group.remove(m); m.dispose(); } this.chunks.delete(k); }
 
   buildChunk(cx, cz) {
@@ -101,6 +106,7 @@ export class Vegetation {
         const entry = pl.find((e) => e[0] === kind);
         if (!entry) continue;
         if (w.lakeAt(x, z)) continue;
+        if (this.burned.length && this.isBurned(x, z) && kind !== 'rock' && kind !== 'rockDark' && kind !== 'rockSand') continue;
         let blocked = false;
         for (const s of w.settlements) { const dd = Math.hypot(s.x - x, s.z - z); if (dd < s.radius * (s.kind === 'city' ? 1.25 : 1.2) + 6) { blocked = true; break; } }
         if (blocked) continue;

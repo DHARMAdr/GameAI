@@ -39,6 +39,8 @@ import { CaveRoom, CAVE_ENTRY, CAVE_EXIT } from './cave.js';
 import { Interior, ENTERABLE, TYPE_NAMES, INT_Y } from './interior.js';
 import { Input, Player, Avatar } from './player.js';
 import { Audio3 } from './audio.js';
+import { Fx3D } from './pixelfx3d.js';
+import { Spells } from './spells.js';
 import { Net, pingServer } from './net.js';
 import { UI } from './ui.js';
 
@@ -157,7 +159,10 @@ class Game {
     const crystals = new CrystalRenderer(scene, state, this.tex); crystals.setLandmarks(state.world.landmarkCrystals());
     const placed = new PlacedRenderer(scene, state, this.tex); placed.sync();
     const effects = new Effects(scene, this.tex);
-    this.w = { state, sim, scene, env, terrain, water, settle, npcs, veg, crystals, placed, effects, world: state.world };
+    const fx = new Fx3D(scene, this.camera);
+    this.w = { state, sim, scene, env, terrain, water, settle, npcs, veg, crystals, placed, effects, fx, world: state.world };
+    if (!this.spells) this.spells = new Spells(this);
+    this.spells.attach(this.w);
     this.player = new Player(scene, this.input, S, this.profile); this.player.avatar.setTag(this.profile.name);
     scene.add(this.camera);
 
@@ -186,7 +191,7 @@ class Game {
     terrain.loading = false; veg.loading = false; terrain.updateVisibility();
     for (let i = 0; i < 8; i++) settle.update(cam, 0.016, 12);
     ui.loading(1, 'Ready'); await nap(150);
-    ui.show(null); ui.hudVisible(true); this.mode = 'playing'; this.input.enabled = true;
+    ui.show(null); ui.hudVisible(true); this.spells.show(true); this.mode = 'playing'; this.input.enabled = true;
     this.clock.getDelta();
     ui.elements(this.inv, null); ui.setCoins(this.inv.coins); this.applySettings();
     ui.toast(online ? 'Connected to ' + welcome.name + ' - ' + welcome.motd : 'Click the screen to look around. Press Esc for the menu.');
@@ -197,6 +202,7 @@ class Game {
     if (this.online) this.net.close();
     if (this.w) { this.w.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
     if (this.cave) { this.cave = null; }
+    if (this.spells) { this.spells.detach(); this.spells.show(false); }
     this.w = null; this.player = null; this.remote.clear(); this.npcNet.clear(); this.npcMeta.clear(); this.pending.clear(); this.ghost = null; this.craft = null; this.sense = null; this.online = false;
   }
 
@@ -448,6 +454,7 @@ class Game {
       if (!this.online) { if (this.mode === 'playing' || this.mode === 'panel') W.sim.step(dt, [{ x: this.player.pos.x, z: this.player.pos.z }]); }
       else W.state.clock += dt;
       this.updateVisuals(dt, ctx);
+      W.fx.update(dt); if (this.mode === 'playing') this.spells.update(dt);
       this.hudT -= dt; if (this.hudT <= 0) { this.hudT = 0.2; this.refreshHud(); }
       this.mapT -= dt; if (this.mapT <= 0 && this.mode === 'playing') { this.mapT = 0.2; this.drawMinimap(); }
       if (this.online) this.updateRemote(dt);
