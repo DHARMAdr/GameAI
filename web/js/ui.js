@@ -14,6 +14,7 @@
 import { ELEMENTS, ELEMENT_IDS, CRAFT_COST, VERSION, DEFAULT_PORT } from '../shared/constants.js';
 import * as Save from './save.js';
 import { pingServer } from './net.js';
+import { CHARACTERS } from './player.js';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, props = {}, ...kids) {
@@ -46,7 +47,7 @@ export class UI {
     on('srv-host', () => { this.buildHostGuide(); this.go('hostguide'); });
     on('host-start', () => this.hostHere());
     on('set-save', () => { Save.saveSettings(this.settings); cb.settingsChanged(); this.toast('Settings saved'); this.back(); });
-    on('pf-save', () => { this.profile.name = ($('pf-name').value || 'Explorer').slice(0, 16); this.profile.color = $('pf-color').value; this.profile.hat = +$('pf-hat').value; Save.saveProfile(this.profile); cb.profileChanged(); this.toast('Profile saved'); this.back(); });
+    on('pf-save', () => { this.profile.name = ($('pf-name').value || 'Explorer').slice(0, 16); this.profile.color = $('pf-color').value; this.profile.hat = +$('pf-hat').value; this.profile.character = $('pf-char').value; Save.saveProfile(this.profile); cb.profileChanged(); this.toast('Profile saved'); this.back(); });
     on('p-resume', () => cb.resume());
     on('p-save', () => cb.saveNow());
     on('p-unstuck', () => { cb.unstuck(); cb.resume(); });
@@ -180,7 +181,7 @@ export class UI {
 
   /* ---------- profile ---------- */
   fillProfile() {
-    const p = this.profile; $('pf-name').value = p.name; $('pf-color').value = p.color; $('pf-hat').value = p.hat;
+    const p = this.profile; $('pf-name').value = p.name; $('pf-color').value = p.color; $('pf-hat').value = p.hat; { const sel = $('pf-char'); if (!sel.options.length) for (const c of CHARACTERS) sel.add(new Option(c.name, c.id)); sel.value = p.character || 'explorer'; }
     const s = p.stats;
     $('pf-stats').innerHTML = `<div>Play time</div><div>${fmtTime(s.playtime)}</div><div>Crystals collected</div><div>${s.crystals}</div><div>Things crafted</div><div>${s.crafted}</div><div>Coins earned</div><div>${s.coinsEarned}</div><div>Distance walked</div><div>${(s.distance / 1000).toFixed(1)} km</div><div>Games saved</div><div>${s.saves}</div>`;
   }

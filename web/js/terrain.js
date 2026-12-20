@@ -21,10 +21,10 @@
  *      for real grass/rock/sand textures, moving height generation into a Web Worker.
  */
 import * as THREE from 'three';
-import { BIOMES } from '../shared/constants.js';
+import { BIOMES, WORLD_SIZE } from '../shared/constants.js';
 import { clamp, smoothstep, lerp } from '../shared/util.js';
 
-const ROOT = 25600;              // size of the top-level square (covers the 25 km world)
+const ROOT = 102400;             // size of the top-level square (covers the 100 km world: 50 km land + 25 km sea each side)
 const MIN_SIZE = 200;            // smallest leaf: 200 m (grid cell ~6 m)
 const SEG = 32;                  // grid cells per leaf side
 
@@ -143,7 +143,7 @@ export class Terrain {
   /* quadtree walk: which squares do we want right now? */
   collect(cam, L, ix, iz, out) {
     const size = ROOT / (1 << L), cx = (ix + 0.5) * size, cz = (iz + 0.5) * size;
-    if (cx - size / 2 > 25000 + 200 || cz - size / 2 > 25000 + 200) return;                 // outside the world
+    if (cx - size / 2 > WORLD_SIZE + 200 || cz - size / 2 > WORLD_SIZE + 200) return;                 // outside the world
     const d = Math.hypot(cam.x - cx, cam.z - cz) - size * 0.5;
     const split = size > MIN_SIZE && d < size * this.settings.lodScale;
     if (split) { for (let q = 0; q < 4; q++) this.collect(cam, L + 1, ix * 2 + (q & 1), iz * 2 + (q >> 1), out); }

@@ -20,7 +20,10 @@
 import * as THREE from 'three';
 import { GameState } from '../shared/state.js';
 import { Sim } from '../shared/sim.js';
-import { ELEMENTS, ELEMENT_IDS, CRAFT_COST, START_COINS, DAY_LENGTH_SEC, BIOME_NAMES, WORLD_SIZE, VERSION, CAVE_Y } from '../shared/constants.js';
+import { ELEMENTS, ELEMENT_IDS, CRAFT_COST, START_COINS, DAY_LENGTH_SEC, BIOME_NAMES, WORLD_SIZE, SEA_MARGIN, VERSION, CAVE_Y } from '../shared/constants.js';
+
+/* the overview map covers the country plus a little sea: a 60 km square starting at OV0 */
+const OV0 = SEA_MARGIN - 5000, OVS = 60000;
 import { clamp, hashString } from '../shared/util.js';
 import * as Save from './save.js';
 import { makeTextures } from './textures.js';
@@ -33,6 +36,7 @@ import { Vegetation } from './vegetation.js';
 import { CrystalRenderer, Effects } from './crystals3d.js';
 import { PlacedRenderer, SHAPES } from './craft3d.js';
 import { CaveRoom, CAVE_ENTRY, CAVE_EXIT } from './cave.js';
+import { Interior, ENTERABLE, TYPE_NAMES, INT_Y } from './interior.js';
 import { Input, Player, Avatar } from './player.js';
 import { Audio3 } from './audio.js';
 import { Net, pingServer } from './net.js';
@@ -80,7 +84,7 @@ class Game {
       loadSlot: (n) => this.loadSlot(n),
       joinServer: (url, name) => this.joinServer(url, name),
       settingsChanged: (live) => this.applySettings(),
-      profileChanged: () => { if (this.player) { this.player.avatar.setColor(this.profile.color); this.player.avatar.setHat(this.profile.hat | 0); } },
+      profileChanged: () => { if (this.player) { this.player.avatar.setColor(this.profile.color); this.player.avatar.setHat(this.profile.hat | 0); this.player.avatar.setCharacter(this.profile.character || 'explorer'); } },
       resume: () => this.resume(), saveNow: () => this.saveGame(true), unstuck: () => this.unstuck(), quitToTitle: () => this.quitToTitle(),
       closePanel: () => this.closePanel(),
       inventory: () => this.inv,
@@ -201,7 +205,7 @@ class Game {
     const ui = this.ui; ui.reset('loading'); ui.loading(0.05, 'Connecting to ' + url + '…', 'Joining server…');
     this.leaveWorld();
     try {
-      const welcome = await this.net.connect(url, { name: this.profile.name, color: parseInt(this.profile.color.slice(1), 16), hat: this.profile.hat | 0 }, this.netHandlers());
+      const welcome = await this.net.connect(url, { name: this.profile.name, color: parseInt(this.profile.color.slice(1), 16), hat: this.profile.hat | 0, character: this.profile.character || 'explorer' }, this.netHandlers());
       welcome.name = welcome.name || name; welcome.addr = url; try { Save.setKV('lastServer', new URL(url).host); } catch {}
       for (const p of welcome.players) this.addRemote(p);
       await this.enterWorld({ seed: welcome.seed, online: true, welcome });
@@ -229,7 +233,7 @@ class Game {
     };
   }
   addRemote(p) {
-    const av = new Avatar(p.color || 0x3498db, p.hat | 0); av.setTag(p.name); this.remotePending = this.remotePending || [];
+    const av = new Avatar(p.color || 0x3498db, p.hat | 0, p.character || 'explorer'); av.setTag(p.name); this.remotePending = this.remotePending || [];
     this.remote.set(p.id, { id: p.id, name: p.name, av, tx: 0, ty: 0, tz: 0, tr: 0, init: false, cave: 0 });
     if (this.w) this.w.scene.add(av.group); else this.remotePending.push(av);
   }
@@ -301,42 +305,61 @@ class Game {
 
   /* ============================== interaction ============================== */
   interact() {
-    if (this.cave) { if (this.nearExit) this.leaveCave(); return; }
+    if (this.cave) { if (this.nearExit) this.leaveCave(); else if (this.nearShop) this.openShop(this.nearShop); return; }
     if (this.nearCave) this.enterCave(this.nearCave);
+    else if (this.nearDoor) this.enterBuilding(this.nearDoor.b, this.nearDoor.v);
     else if (this.nearShop) this.openShop(this.nearShop);
   }
   openShop(s) {
     this.mode = 'panel'; this.input.enabled = false; this.input.unlock(); this.audio.play('door');
     this.ui.openShop(s);
   }
+  /* hide or show everything that belongs to the outside world (used when going into a cave or a building) */
+  setOutside(on) {
+    const w = this.w;
+    for (const o of [w.terrain.group, w.water.group, w.veg.group, w.settle.group, w.placed.group]) o.visible = on;
+    w.npcs.legs.visible = w.npcs.body.visible = w.npcs.head.visible = w.npcs.hat.visible = w.npcs.pack.visible = on;
+    w.env.setCave(!on, this.cave && this.cave.room.style.tint); w.env.sun.castShadow = on && this.settings.shadows;
+  }
   async enterCave(def) {
     this.ui.fade(true); this.audio.play('door'); this.input.enabled = false; await nap(380);
-    const w = this.w;
-    const room = new CaveRoom(w.scene, w.world, def);
-    this.cave = { room, def };
-    for (const o of [w.terrain.group, w.water.group, w.veg.group, w.settle.group, w.placed.group]) o.visible = false;
-    w.npcs.legs.visible = w.npcs.body.visible = w.npcs.head.visible = w.npcs.hat.visible = w.npcs.pack.visible = false;
-    w.env.setCave(true, room.style.tint); w.env.sun.castShadow = false;
+    const w = this.w, room = new CaveRoom(w.scene, w.world, def);
+    this.cave = { room, def }; this.setOutside(false);
     w.crystals.cave = room.crystals; w.crystals.clear();
     this.player.teleport(CAVE_ENTRY.x, room.groundY(CAVE_ENTRY.x, CAVE_ENTRY.z) + 0.2, CAVE_ENTRY.z); this.player.yaw = Math.PI; this.player.pitch = 0.2;
     await nap(120); this.ui.fade(false); this.input.enabled = true; this.ui.toast(def.name + ' - find the glowing crystals!');
   }
+  /* Walk into a building through its door: build the room, move the player inside. */
+  async enterBuilding(b, v) {
+    this.ui.fade(true); this.audio.play('door'); this.input.enabled = false; await nap(320);
+    const w = this.w, room = new Interior(w.scene, b, v, this.tex);
+    const hash = [...String(b.id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 90000, 7) + 10000;
+    this.cave = { room, def: { id: hash, name: `${TYPE_NAMES[b.type] || 'Building'} - ${v.name}` }, interior: true, b, v };
+    this.setOutside(false); w.env.hemi.intensity = 0.9; w.crystals.cave = []; w.crystals.clear();
+    this.player.teleport(room.entry.x, INT_Y + 0.2, room.entry.z); this.player.yaw = 0; this.player.pitch = 0.2; this.player.dist = Math.min(this.player.dist, 3.6);
+    if (room.counter) this.shopFor = this.shopInfo(v);
+    await nap(120); this.ui.fade(false); this.input.enabled = true;
+    this.ui.toast(this.cave.def.name + (room.counter ? ' - talk to the merchant (F) at the counter' : '  -  F at the door to leave'));
+  }
   async leaveCave() {
     this.ui.fade(true); this.audio.play('door'); this.input.enabled = false; await nap(380);
-    const w = this.w, def = this.cave.def;
-    this.cave.room.dispose(); this.cave = null; w.crystals.cave = null; w.crystals.clear();
-    for (const o of [w.terrain.group, w.water.group, w.veg.group, w.settle.group, w.placed.group]) o.visible = true;
-    w.npcs.legs.visible = w.npcs.body.visible = w.npcs.head.visible = w.npcs.hat.visible = w.npcs.pack.visible = true;
-    w.env.setCave(false); w.env.sun.castShadow = this.settings.shadows;
-    const ox = def.x + Math.cos(def.dir) * 9, oz = def.z + Math.sin(def.dir) * 9; const q = w.world.isSafe(ox, oz) ? { x: ox, z: oz } : w.world.nearestSafe(ox, oz);
-    this.player.teleport(q.x, w.world.height(q.x, q.z) + 0.3, q.z); this.player.yaw = Math.atan2(-Math.cos(def.dir), -Math.sin(def.dir)); this.player.pitch = 0.3;
+    const w = this.w, c = this.cave, def = c.def;
+    c.room.dispose(); this.cave = null; w.crystals.cave = null; w.crystals.clear(); this.setOutside(true); w.env.hemi.intensity = 1;
+    if (c.interior) {                                           // step out of the front door, facing away from the building
+      const b = c.b, fx = Math.sin(b.rot), fz = Math.cos(b.rot), dd = b.d / 2 + 2.4, x = b.x + fx * dd, z = b.z + fz * dd;
+      this.player.teleport(x, w.world.height(x, z) + 0.3, z); this.player.yaw = b.rot + Math.PI; this.player.pitch = 0.25;
+    } else {
+      const ox = def.x + Math.cos(def.dir) * 9, oz = def.z + Math.sin(def.dir) * 9; const q = w.world.isSafe(ox, oz) ? { x: ox, z: oz } : w.world.nearestSafe(ox, oz);
+      this.player.teleport(q.x, w.world.height(q.x, q.z) + 0.3, q.z); this.player.yaw = Math.atan2(-Math.cos(def.dir), -Math.sin(def.dir)); this.player.pitch = 0.3;
+    }
     w.terrain.dirty = true; w.terrain.timer = 0; this.dropVeg();
     await nap(120); this.ui.fade(false); this.input.enabled = true;
   }
+  shopInfo(v) { const ruin = v.kind === 'ruin'; return { title: ruin ? `${v.name} - Wandering Merchant` : `${v.name} Trading Post`, note: ruin ? 'Pays extra for crystals!' : '', sellMult: ruin ? 1.5 : v.kind === 'city' ? 1.0 : 0.9, buyMult: ruin ? 3.5 : 2.5, village: { name: v.name, level: v.level, pop: v.npcIds.length, stock: v.stock } }; }
   unstuck() {
     if (!this.w || !this.player) return;
     const p = this.player.pos;
-    if (this.cave) { this.player.teleport(CAVE_ENTRY.x, this.cave.room.groundY(CAVE_ENTRY.x, CAVE_ENTRY.z) + 0.3, CAVE_ENTRY.z); this.ui.toast('Moved to the cave entrance'); return; }
+    if (this.cave) { const e = this.cave.room.entry || CAVE_ENTRY; this.player.teleport(e.x, this.cave.room.groundY(e.x, e.z) + 0.3, e.z); this.ui.toast('Moved to the entrance'); return; }
     const q = this.w.world.nearestSafe(p.x, p.z); const c = this.player.pushOut(q.x, q.z, this.w.state.villages);
     this.player.teleport(c[0], this.w.world.height(c[0], c[1]) + 0.6, c[1]); this.ui.toast('Moved to a safe spot'); this.audio.play('click');
   }
@@ -437,6 +460,7 @@ class Game {
     const p = this.player, W = this.w, I = this.input;
     const x0 = p.pos.x, z0 = p.pos.z;
     p.update(dt, ctx);
+    if (!this.cave) { const E = 1200; p.pos.x = clamp(p.pos.x, E, WORLD_SIZE - E); p.pos.z = clamp(p.pos.z, E, WORLD_SIZE - E); }   // the edge of the ocean: you cannot leave the world
     this.walked += Math.hypot(p.pos.x - x0, p.pos.z - z0);
     for (const ev of p.events.splice(0)) {
       if (ev === 'jump') this.audio.play('jump'); else if (ev === 'land') this.audio.play('land'); else if (ev === 'splash') this.audio.play('splash');
@@ -463,23 +487,23 @@ class Game {
 
   updatePrompts() {
     const p = this.player.pos, W = this.w; let text = null;
-    this.nearShop = null; this.nearCave = null; this.nearExit = false;
+    this.nearShop = null; this.nearCave = null; this.nearExit = false; this.nearDoor = null;
     if (this.cave) {
-      if (Math.hypot(p.x - CAVE_EXIT.x, p.z - CAVE_EXIT.z) < 7) { this.nearExit = true; text = 'F  Leave the cave'; }
+      const room = this.cave.room, ex = room.exitPos || CAVE_EXIT;
+      if (Math.hypot(p.x - ex.x, p.z - ex.z) < (ex.r || 7)) { this.nearExit = true; text = this.cave.interior ? 'F  Leave the building' : 'F  Leave the cave'; }
+      else if (room.counter && Math.hypot(p.x - room.counter.x, p.z - room.counter.z) < room.counter.r) { this.nearShop = this.shopFor; text = 'F  Talk to the merchant (shop)'; }
     } else {
       for (const c of W.state.allCaves()) if (Math.hypot(c.x - p.x, c.z - p.z) < 7) { this.nearCave = c; text = 'F  Enter ' + c.name; break; }
       if (!text) for (const v of W.state.villages) {
         if (Math.hypot(v.x - p.x, v.z - p.z) > v.radius * 1.8) continue;
         for (const b of v.buildings) {
-          if (!(b.shop || b.type === 'shop') || b.progress < 1) continue;
+          if (b.progress < 1 || Math.abs(b.x - p.x) > 40 || Math.abs(b.z - p.z) > 40) continue;
           const dx = b.x + Math.sin(b.rot) * (b.d / 2 + 1.6), dz = b.z + Math.cos(b.rot) * (b.d / 2 + 1.6);
-          if (Math.hypot(dx - p.x, dz - p.z) < 5.5) {
-            const ruin = v.kind === 'ruin';
-            this.nearShop = { title: ruin ? `${v.name} - Wandering Merchant` : `${v.name} Trading Post`, note: ruin ? 'Pays extra for crystals!' : '', sellMult: ruin ? 1.5 : v.kind === 'city' ? 1.0 : 0.9, buyMult: ruin ? 3.5 : 2.5, village: { name: v.name, level: v.level, pop: v.npcIds.length, stock: v.stock } };
-            text = 'F  Open shop'; break;
-          }
+          if (Math.hypot(dx - p.x, dz - p.z) > 3.4) continue;
+          if (ENTERABLE.has(b.type)) { this.nearDoor = { b, v }; text = `F  Enter ${TYPE_NAMES[b.type]}`; break; }
+          if (b.shop || b.type === 'tent') { this.nearShop = this.shopInfo(v); text = 'F  Open shop'; break; }   // ruin merchant tents have no room inside
         }
-        if (this.nearShop) break;
+        if (text) break;
       }
     }
     if (!text && this.sense && performance.now() < this.sense.until) {
@@ -501,6 +525,7 @@ class Game {
     }
     W.crystals.update(this.player.pos, dt);
     W.placed.update(dt); W.effects.update(dt);
+    if (this.cave && this.cave.room.update) this.cave.room.update(dt);
     if (this.cave && this.cave.room.pool) { const m = this.cave.room.pool.material; m.emissiveIntensity = (this.cave.room.style.lava ? 1.1 : 0.4) + Math.sin(performance.now() / 600) * 0.15; }
     /* NPC list */
     const list = [];
@@ -525,7 +550,7 @@ class Game {
       g.position.x += (r.tx - g.position.x) * k; g.position.y += (r.ty - g.position.y) * k; g.position.z += (r.tz - g.position.z) * k;
       let d = r.tr - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * k;
       g.visible = (r.cave || 0) === (this.cave ? this.cave.def.id : 0);
-      r.av.animate(dt, Math.hypot(g.position.x - px, g.position.z - pz) / Math.max(dt, 1e-3), 'walk');
+      r.av.animate(dt, Math.hypot(g.position.x - px, g.position.z - pz) / Math.max(dt, 1e-3), 'walk'); g.position.y += r.av.yOff;
     }
   }
 
@@ -557,10 +582,10 @@ class Game {
 
   /* ---------- minimap and world map ---------- */
   buildOverview() {
-    const w = this.w.world, N = 250, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), img = g.createImageData(N, N);
+    const w = this.w.world, N = 300, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), img = g.createImageData(N, N), CS = OVS / N;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = (i + 0.5) * 100, z = (j + 0.5) * 100, h = w.height(x, z), b = w.biomeAt(x, z, h), col = biomeRGB(b), k = (j * N + i) * 4;
-      let sh = 1; if (h > 0) { const hx = w.height(x + 100, z) - w.height(x - 100, z); sh = clamp(1 - hx * 0.0016, 0.7, 1.25); }
+      const x = OV0 + (i + 0.5) * CS, z = OV0 + (j + 0.5) * CS, h = w.height(x, z), b = w.biomeAt(x, z, h), col = biomeRGB(b), k = (j * N + i) * 4;
+      let sh = 1; if (h > 0) { const hx = w.height(x + CS, z) - w.height(x - CS, z); sh = clamp(1 - hx * 0.0008, 0.7, 1.25); }
       let r = col[0], gg = col[1], bl = col[2];
       if (b === 0) { const d = clamp(-h / 60, 0, 1); r = 0.1 - d * 0.05; gg = 0.32 - d * 0.14; bl = 0.55 - d * 0.2; }
       img.data[k] = clamp(r * sh, 0, 1) * 255; img.data[k + 1] = clamp(gg * sh, 0, 1) * 255; img.data[k + 2] = clamp(bl * sh, 0, 1) * 255; img.data[k + 3] = 255;
@@ -572,7 +597,7 @@ class Game {
     g.clearRect(0, 0, S, S); g.save(); g.beginPath(); g.arc(R, R, R - 1, 0, 7); g.clip(); g.fillStyle = '#0d2a40'; g.fillRect(0, 0, S, S);
     if (this.cave) { g.fillStyle = '#222'; g.fillRect(0, 0, S, S); g.translate(R, R); g.rotate(this.player.yaw); g.fillStyle = '#ffd'; g.beginPath(); g.arc(CAVE_EXIT.x * 0.9, CAVE_EXIT.z * -0.9 * -1, 4, 0, 7); g.fill(); g.restore(); this.drawArrow(g, R, R); return; }
     g.translate(R, R); g.rotate(this.player.yaw); g.translate(-p.x * m, -p.z * m);
-    g.imageSmoothingEnabled = true; g.drawImage(this.overview, 0, 0, 25000 * m, 25000 * m);
+    g.imageSmoothingEnabled = true; g.drawImage(this.overview, OV0 * m, OV0 * m, OVS * m, OVS * m);
     for (const v of W.state.villages) { g.fillStyle = v.kind === 'city' ? '#ffd24a' : v.kind === 'village' ? '#fff' : '#bbb'; g.beginPath(); g.arc(v.x * m, v.z * m, v.kind === 'city' ? 4 : 2.6, 0, 7); g.fill(); }
     for (const c of W.crystals.live.values()) { const cc = c.userData.c; g.fillStyle = ELEMENTS[cc.type].css; g.fillRect(cc.x * m - 1.5, cc.z * m - 1.5, 3, 3); }
     for (const c of W.world.caves) { g.fillStyle = '#c8f'; g.fillRect(c.x * m - 2, c.z * m - 2, 4, 4); }
@@ -582,16 +607,18 @@ class Game {
   }
   drawArrow(g, x, y) { g.save(); g.translate(x, y); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -8); g.lineTo(6, 7); g.lineTo(0, 3); g.lineTo(-6, 7); g.closePath(); g.fill(); g.stroke(); g.restore(); }
   drawBigMap(cv) {
-    const g = cv.getContext('2d'), W = this.w, S = cv.width, k = S / 25000;
+    const g = cv.getContext('2d'), W = this.w, S = cv.width, k0 = S / OVS;
+    /* world metres -> canvas pixels for the big map (60 km square) */
+    const k = k0, O = OV0, X = (x) => (x - O) * k0, Z = (z) => (z - O) * k0;
     g.imageSmoothingEnabled = true; g.drawImage(this.overview, 0, 0, S, S);
     g.font = 'bold 13px Segoe UI'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4;
-    for (const v of W.state.villages) { g.fillStyle = v.kind === 'city' ? '#ffd24a' : v.kind === 'village' ? '#fff' : '#bbb'; g.beginPath(); g.arc(v.x * k, v.z * k, v.kind === 'city' ? 5 : 3, 0, 7); g.fill(); if (v.kind !== 'village') g.fillText(v.name, v.x * k, v.z * k - 8); }
+    for (const v of W.state.villages) { g.fillStyle = v.kind === 'city' ? '#ffd24a' : v.kind === 'village' ? '#fff' : '#bbb'; g.beginPath(); g.arc(X(v.x), Z(v.z), v.kind === 'city' ? 5 : 3, 0, 7); g.fill(); if (v.kind !== 'village') g.fillText(v.name, X(v.x), Z(v.z) - 8); }
     g.font = '11px Segoe UI';
-    for (const pk of W.world.peaks) { g.fillStyle = '#fff'; g.fillText('▲ ' + pk.name.replace(' Summit', ''), pk.x * k, pk.z * k - 5); }
-    for (const l of W.world.lakes) if (!l.pool) { g.fillStyle = '#9df'; g.fillText(l.name, l.x * k, l.z * k); }
-    for (const c of W.world.caves) { g.fillStyle = '#c8f'; g.fillRect(c.x * k - 2, c.z * k - 2, 4, 4); }
-    for (const r of this.remote.values()) { g.fillStyle = '#4af'; g.beginPath(); g.arc(r.tx * k, r.tz * k, 4, 0, 7); g.fill(); g.fillText(r.name, r.tx * k, r.tz * k - 7); }
-    const p = this.player.pos; g.save(); g.translate(p.x * k, p.z * k); g.rotate(-this.player.yaw + Math.PI); g.fillStyle = '#f33'; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(0, 8); g.lineTo(6, -6); g.lineTo(0, -2); g.lineTo(-6, -6); g.closePath(); g.fill(); g.stroke(); g.restore();
+    for (const pk of W.world.peaks) { g.fillStyle = '#fff'; g.fillText('▲ ' + pk.name.replace(' Summit', ''), X(pk.x), Z(pk.z) - 5); }
+    for (const l of W.world.lakes) if (!l.pool) { g.fillStyle = '#9df'; g.fillText(l.name, X(l.x), Z(l.z)); }
+    for (const c of W.world.caves) { g.fillStyle = '#c8f'; g.fillRect(X(c.x) - 2, Z(c.z) - 2, 4, 4); }
+    for (const r of this.remote.values()) { g.fillStyle = '#4af'; g.beginPath(); g.arc(X(r.tx), Z(r.tz), 4, 0, 7); g.fill(); g.fillText(r.name, X(r.tx), Z(r.tz) - 7); }
+    const p = this.player.pos; g.save(); g.translate(X(p.x), Z(p.z)); g.rotate(-this.player.yaw + Math.PI); g.fillStyle = '#f33'; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(0, 8); g.lineTo(6, -6); g.lineTo(0, -2); g.lineTo(-6, -6); g.closePath(); g.fill(); g.stroke(); g.restore();
   }
 }
 

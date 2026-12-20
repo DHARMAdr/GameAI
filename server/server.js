@@ -114,17 +114,17 @@ wss.on('connection', (ws) => {
       if (m.t !== 'hello') return;
       if (clients.size >= MAX) { ws.send(JSON.stringify({ t: 'error', msg: 'Server full' })); return ws.close(); }
       if (m.version !== VERSION) { ws.send(JSON.stringify({ t: 'error', msg: `Version mismatch: server ${VERSION}, you ${m.version}` })); return ws.close(); }
-      me = { ws, id: nextId++, name: String(m.name || 'Player').slice(0, 20), color: m.color | 0, hat: m.hat | 0, x: 0, y: 0, z: 0, r: 0, a: 0, known: new Set(), last: Date.now(), msgs: 0 };
+      me = { ws, id: nextId++, name: String(m.name || 'Player').slice(0, 20), color: m.color | 0, hat: m.hat | 0, character: String(m.character || 'explorer').slice(0, 12), x: 0, y: 0, z: 0, r: 0, a: 0, known: new Set(), last: Date.now(), msgs: 0 };
       clients.set(me.id, me);
       const start = state.world.start;
       send(me, {
         t: 'welcome', id: me.id, seed: SEED, name: NAME, motd: MOTD, clock: state.clock,
         collected: [...state.collected.entries()], placed: state.placed, edits: state.world.edits,
         villages: state.villages.map((v) => ({ id: v.id, level: v.level, stock: v.stock, buildings: v.buildings, ver: v.ver })),
-        players: [...clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name, color: c.color, hat: c.hat })),
+        players: [...clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name, color: c.color, hat: c.hat, character: c.character })),
         spawn: { x: start.x, z: start.z },
       });
-      broadcast({ t: 'join', id: me.id, name: me.name, color: me.color, hat: me.hat }, me);
+      broadcast({ t: 'join', id: me.id, name: me.name, color: me.color, hat: me.hat, character: me.character }, me);
       console.log(`+ ${me.name} joined (${clients.size}/${MAX})`);
       return;
     }

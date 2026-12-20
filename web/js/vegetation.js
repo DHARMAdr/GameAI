@@ -18,7 +18,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BIOMES } from '../shared/constants.js';
+import { BIOMES, WORLD_SIZE } from '../shared/constants.js';
 import { hash2, makeRng, clamp } from '../shared/util.js';
 
 const CH = 256;
@@ -93,7 +93,7 @@ export class Vegetation {
       const n = Math.floor(attempts * density);
       for (let i = 0; i < n; i++) {
         const x = cx * CH + hash2(cx * 131 + i, cz * 17 + ci, seed + 5) * CH, z = cz * CH + hash2(cx * 7 + ci, cz * 211 + i, seed + 6) * CH;
-        if (x < 0 || z < 0 || x > 25000 || z > 25000) continue;
+        if (x < 0 || z < 0 || x > WORLD_SIZE || z > WORLD_SIZE) continue;
         const h = w.height(x, z);
         if (h < 0.7) continue;
         const b = w.biomeAt(x, z, h);

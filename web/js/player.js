@@ -17,7 +17,7 @@
  */
 import * as THREE from 'three';
 import { clamp, lerp } from '../shared/util.js';
-import { CAVE_Y } from '../shared/constants.js';
+import { CAVE_Y, WORLD_SIZE } from '../shared/constants.js';
 import { CAVE_R } from './cave.js';
 
 /* ============================== INPUT ============================== */
@@ -68,9 +68,23 @@ export function makeNameTag(text) {
   s.scale.set(2.6, 0.5, 1); s.renderOrder = 20; return s;
 }
 
+/* Characters the player can pick in Profile. Each one adds its own gear to the same simple body. */
+export const CHARACTERS = [
+  { id: 'explorer', name: 'Explorer (traveller with a pack)' },
+  { id: 'knight', name: 'Knight (armour, sword and shield)' },
+  { id: 'mage', name: 'Mage (long robe and staff)' },
+  { id: 'ranger', name: 'Ranger (cloak and bow)' },
+  { id: 'dragonkin', name: 'Dragonkin (wings and a tail)' },
+];
+const INT_TOP = -1200 + 2.9;           // camera must stay below the interior ceiling (lowest ceiling is 3 m)
+export const HEIGHT = 1.78;            // metres: a normal adult. Doors are 2.4 m high, so you fit through every door.
+
 export class Avatar {
-  constructor(color = 0xc0392b, hat = 1) {
+  constructor(color = 0xc0392b, hat = 1, character = 'explorer') {
     this.group = new THREE.Group();
+    this.model = new THREE.Group();                // everything is inside "model" so we can scale it to a human size
+    this.model.scale.setScalar(HEIGHT / 2.2);
+    this.group.add(this.model);
     const skin = mat(0xe3b58c), coat = mat(color), pants = mat(0x2d2a36), boots = mat(0x2a1f18);
     const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; return o; };
     this.torso = box(0.62, 0.8, 0.36, coat, 0, 1.28, 0); this.coat = coat;
@@ -81,27 +95,60 @@ export class Avatar {
     for (const [g, x] of [[this.armL, -0.4], [this.armR, 0.4]]) { g.position.set(x, 1.6, 0); const a = box(0.2, 0.72, 0.22, coat, 0, -0.34, 0); const h = box(0.18, 0.16, 0.18, skin, 0, -0.76, 0); g.add(a, h); }
     this.pack = box(0.42, 0.5, 0.22, mat(0x6b4a2a), 0, 1.3, -0.3);
     this.hat = new THREE.Group(); this.hat.position.set(0, 2.12, 0); this.setHat(hat);
-    this.group.add(this.torso, this.head, this.legL, this.legR, this.armL, this.armR, this.pack, this.hat);
-    this.phase = 0; this.tag = null;
+    this.gear = new THREE.Group();                 // swords, staffs, wings... swapped by setCharacter
+    this.model.add(this.torso, this.head, this.legL, this.legR, this.armL, this.armR, this.pack, this.hat, this.gear);
+    this.phase = 0; this.tag = null; this.yOff = 0; this.character = null; this.wings = [];
+    this.setCharacter(character);
   }
   setColor(c) { this.coat.color.set(c); }
+  setCharacter(id) {
+    if (this.character === id) return; this.character = id;
+    this.gear.clear(); this.wings = []; this.pack.visible = id === 'explorer' || id === 'ranger';
+    const g = this.gear, add = (geo, m, x, y, z, parent = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
+    const steel = new THREE.MeshStandardMaterial({ color: 0xaab2bd, roughness: 0.35, metalness: 0.8 }), gold = new THREE.MeshStandardMaterial({ color: 0xd8a62a, roughness: 0.4, metalness: 0.7 });
+    if (id === 'knight') {
+      add(new THREE.BoxGeometry(0.7, 0.86, 0.42), steel, 0, 1.28, 0);                                   // breastplate over the torso
+      add(new THREE.SphereGeometry(0.16, 8, 6), steel, -0.42, 1.62, 0); add(new THREE.SphereGeometry(0.16, 8, 6), steel, 0.42, 1.62, 0);   // shoulder plates
+      const sw = new THREE.Group(); sw.position.set(0.42, 0.85, 0.1); add(new THREE.BoxGeometry(0.06, 1.0, 0.02), steel, 0, 0.45, 0.2, sw); add(new THREE.BoxGeometry(0.3, 0.05, 0.06), gold, 0, -0.02, 0.2, sw); sw.rotation.x = 1.2; g.add(sw);
+      add(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 6), steel, -0.58, 1.2, 0.12).rotation.z = Math.PI / 2;   // shield
+    } else if (id === 'mage') {
+      const robe = new THREE.MeshStandardMaterial({ color: 0x3b2c7a, roughness: 0.9 });
+      add(new THREE.CylinderGeometry(0.34, 0.62, 1.1, 10), robe, 0, 0.6, 0);
+      const st = new THREE.Group(); st.position.set(0.55, 0.9, 0.18); add(new THREE.CylinderGeometry(0.04, 0.04, 2.0, 6), mat(0x6b4a2a), 0, 0.8, 0, st); add(new THREE.OctahedronGeometry(0.14), new THREE.MeshStandardMaterial({ color: 0x66e0ff, emissive: 0x33aaff, emissiveIntensity: 1.2 }), 0, 1.9, 0, st); g.add(st);
+    } else if (id === 'ranger') {
+      const cloak = new THREE.MeshStandardMaterial({ color: 0x2f6b3a, roughness: 0.95 });
+      add(new THREE.BoxGeometry(0.7, 1.1, 0.06), cloak, 0, 1.15, -0.3).rotation.x = 0.08;
+      const bow = add(new THREE.TorusGeometry(0.5, 0.03, 6, 14, Math.PI), mat(0x6b4a2a), 0, 1.35, -0.4); bow.rotation.z = Math.PI / 2;
+    } else if (id === 'dragonkin') {
+      const scale = new THREE.MeshStandardMaterial({ color: 0x8c1c1c, roughness: 0.5, metalness: 0.2 });
+      for (const s of [-1, 1]) { const w = new THREE.Group(); w.position.set(s * 0.25, 1.6, -0.25); const memb = add(new THREE.PlaneGeometry(1.5, 1.0), new THREE.MeshStandardMaterial({ color: 0xb02525, side: THREE.DoubleSide, roughness: 0.7 }), s * 0.75, 0.0, 0, w); add(new THREE.CylinderGeometry(0.03, 0.05, 1.5, 5), scale, s * 0.75, 0.45, 0, w).rotation.z = Math.PI / 2; w.userData.side = s; g.add(w); this.wings.push(w); }
+      for (let i = 0; i < 5; i++) add(new THREE.ConeGeometry(0.11 - i * 0.016, 0.34, 6), scale, 0, 0.82 - i * 0.04, -0.3 - i * 0.28).rotation.x = -Math.PI / 2;   // tail
+      for (const s of [-1, 1]) add(new THREE.ConeGeometry(0.05, 0.3, 5), scale, s * 0.12, 2.22, 0);    // horns
+    }
+  }
   setHat(h) {
     this.hat.clear();
-    const dark = mat(0x222222), brown = mat(0x6b4b2a), tan = mat(0xb89a64);
-    const add = (g, m, y = 0) => { const o = new THREE.Mesh(g, m); o.position.y = y; o.castShadow = true; this.hat.add(o); };
+    const dark = mat(0x222222), brown = mat(0x6b4b2a), tan = mat(0xb89a64), steel = mat(0x9aa3ad), purple = mat(0x3b2c7a), green = mat(0x2f6b3a);
+    const add = (g, m, y = 0) => { const o = new THREE.Mesh(g, m); o.position.y = y; o.castShadow = true; this.hat.add(o); return o; };
     if (h === 1) { add(new THREE.CylinderGeometry(0.2, 0.2, 0.32, 12), dark, 0.16); add(new THREE.CylinderGeometry(0.36, 0.36, 0.04, 12), dark, 0); }
     else if (h === 2) { add(new THREE.CylinderGeometry(0.24, 0.26, 0.12, 12), brown, 0.05); add(new THREE.BoxGeometry(0.34, 0.03, 0.2), brown, 0.01).position.z = 0.2; }
     else if (h === 3) { add(new THREE.CylinderGeometry(0.2, 0.22, 0.2, 12), tan, 0.1); add(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 14), tan, 0.0); }
+    else if (h === 4) { add(new THREE.SphereGeometry(0.27, 10, 8, 0, 6.283, 0, 1.7), steel, 0.0); add(new THREE.BoxGeometry(0.06, 0.2, 0.5), steel, 0.12); }         // knight helmet
+    else if (h === 5) { add(new THREE.ConeGeometry(0.28, 0.7, 10), purple, 0.3); add(new THREE.CylinderGeometry(0.4, 0.4, 0.03, 12), purple, 0.0); }                // wizard hat
+    else if (h === 6) { add(new THREE.ConeGeometry(0.27, 0.4, 8), green, 0.12); }                                                                                  // hood
   }
-  setTag(name) { if (this.tag) { this.group.remove(this.tag); this.tag.material.map.dispose(); } this.tag = makeNameTag(name); this.tag.position.y = 2.65; this.group.add(this.tag); }
-  /* anim: speed in m/s, mode 'walk' | 'swim' | 'air' */
+  setTag(name) { if (this.tag) { this.group.remove(this.tag); this.tag.material.map.dispose(); } this.tag = makeNameTag(name); this.tag.position.y = HEIGHT + 0.55; this.tag.scale.set(2.2, 0.42, 1); this.group.add(this.tag); }
+  /* anim: speed in m/s, mode 'walk' | 'swim' | 'air'. The caller adds avatar.yOff to the height (swimming sinks the body). */
   animate(dt, speed, mode) {
     this.phase += dt * (3 + speed * 1.1);
     const s = Math.sin(this.phase), k = clamp(speed / 6, 0, 1.4);
-    if (mode === 'swim') { this.armL.rotation.x = -2.2 + Math.sin(this.phase * 0.8) * 0.9; this.armR.rotation.x = -2.2 - Math.sin(this.phase * 0.8) * 0.9; this.legL.rotation.x = s * 0.5; this.legR.rotation.x = -s * 0.5; this.group.rotation.x = 0.9; this.group.position.y = -0.4; }
+    this.yOff = 0;
+    for (const w of this.wings) w.rotation.z = w.userData.side * (0.35 + Math.sin(this.phase * (mode === 'air' ? 3 : 0.8)) * (mode === 'air' ? 0.8 : 0.12));
+    if (mode === 'swim') { this.armL.rotation.x = -2.2 + Math.sin(this.phase * 0.8) * 0.9; this.armR.rotation.x = -2.2 - Math.sin(this.phase * 0.8) * 0.9; this.legL.rotation.x = s * 0.5; this.legR.rotation.x = -s * 0.5; this.group.rotation.x = 0.9; this.yOff = -0.4; }
     else {
-      this.group.rotation.x = 0; this.group.position.y = 0;
+      this.group.rotation.x = 0;
       if (mode === 'air') { this.legL.rotation.x = -0.6; this.legR.rotation.x = 0.4; this.armL.rotation.x = -2.4; this.armR.rotation.x = -2.4; }
+      else if (mode === 'sit') { this.legL.rotation.x = -1.4; this.legR.rotation.x = -1.4; this.armL.rotation.x = -0.9; this.armR.rotation.x = -0.9; this.yOff = -0.45; }
       else { this.legL.rotation.x = s * 0.9 * k; this.legR.rotation.x = -s * 0.9 * k; this.armL.rotation.x = -s * 0.8 * k; this.armR.rotation.x = s * 0.8 * k; this.torso.position.y = 1.28 + Math.abs(s) * 0.03 * k; }
     }
   }
@@ -111,7 +158,7 @@ export class Avatar {
 export class Player {
   constructor(scene, input, settings, profile) {
     this.input = input; this.settings = settings;
-    this.avatar = new Avatar(parseInt((profile.color || '#c0392b').slice(1), 16), profile.hat | 0);
+    this.avatar = new Avatar(parseInt((profile.color || '#c0392b').slice(1), 16), profile.hat | 0, profile.character || 'explorer');
     scene.add(this.avatar.group);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.vy = 0;
     this.heading = 0; this.yaw = 0; this.pitch = 0.35; this.dist = 6.5; this.first = false;
@@ -186,11 +233,14 @@ export class Player {
     if (!tryMove(nx, nz)) {
       if (tryMove(nx, p.z)) nz = p.z; else if (tryMove(p.x, nz)) nx = p.x; else { nx = p.x; nz = p.z; }
     }
-    /* collide with buildings (circle vs box, pushes you out) */
-    if (!ctx.cave) [nx, nz] = this.pushOut(nx, nz, ctx.villages);
-    else { const rr = Math.hypot(nx, nz); if (rr > CAVE_R) { nx *= CAVE_R / rr; nz *= CAVE_R / rr; } }
-    nx = clamp(nx, 30, 24970); nz = clamp(nz, 30, 24970);
-    if (ctx.cave) { nx = clamp(nx, -70, 70); nz = clamp(nz, -70, 70); }
+    /* collide with buildings (circle vs box, pushes you out). Inside a cave or a building we use that room's own walls. */
+    if (!ctx.cave) {
+      [nx, nz] = this.pushOut(nx, nz, ctx.villages);
+      const E = 1200, M = WORLD_SIZE - E; nx = clamp(nx, E, M); nz = clamp(nz, E, M);      // stay inside the 100 km world
+    } else if (ctx.cave.rect) {                                                            // a rectangular room (building interior)
+      const R = ctx.cave.rect; nx = clamp(nx, R.x0, R.x1); nz = clamp(nz, R.z0, R.z1);
+      if (ctx.cave.blocked) { const q = ctx.cave.blocked(nx, nz, p.x, p.z); nx = q[0]; nz = q[1]; }   // furniture
+    } else { const rr = Math.hypot(nx, nz); if (rr > CAVE_R) { nx *= CAVE_R / rr; nz *= CAVE_R / rr; } nx = clamp(nx, -70, 70); nz = clamp(nz, -70, 70); }
     p.x = nx; p.z = nz;
     p.y += this.vy * dt;
 
@@ -224,9 +274,8 @@ export class Player {
     if (this.speed > 0.5) { const target = Math.atan2(this.vel.x, this.vel.z); let d = target - this.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); this.heading += d * (1 - Math.exp(-14 * dt)); }
     const av = this.avatar;
     av.group.visible = !this.first;
-    av.group.position.set(p.x, p.y, p.z); av.group.rotation.y = this.heading;
     av.animate(dt, this.speed, this.swimming ? 'swim' : this.onGround ? 'walk' : 'air');
-    if (this.swimming) av.group.position.y = p.y - 0.4;
+    av.group.position.set(p.x, p.y + av.yOff, p.z); av.group.rotation.y = this.heading;
   }
 
   /* Push (x,z) out of any building footprint nearby. Returns the corrected position. */
@@ -268,7 +317,10 @@ export class Player {
       const x = head.x + dir.x * t, y = head.y + dir.y * t, z = head.z + dir.z * t;
       if (y < ground(x, z) + 0.35) { d = Math.max(1.0, t - 0.7); break; }
     }
-    if (ctx.cave) { const px = head.x + dir.x * d, pz = head.z + dir.z * d; const rr = Math.hypot(px, pz); if (rr > CAVE_R + 8) d = Math.max(1, d * 0.5); }
+    if (ctx.cave && ctx.cave.rect) {                 // inside a building: pull the camera in until it is inside the walls
+      const R = ctx.cave.rect;
+      while (d > 0.6) { const px = head.x + dir.x * d, pz = head.z + dir.z * d, py = head.y + dir.y * d; if (px > R.x0 && px < R.x1 && pz > R.z0 && pz < R.z1 && py < INT_TOP) break; d -= 0.25; }
+    } else if (ctx.cave) { const px = head.x + dir.x * d, pz = head.z + dir.z * d; const rr = Math.hypot(px, pz); if (rr > CAVE_R + 8) d = Math.max(1, d * 0.5); }
     const want = head.clone().addScaledVector(dir, d);
     const gy = ground(want.x, want.z) + 0.5; if (want.y < gy) want.y = gy;
     this.camPos.lerp(want, 1 - Math.exp(-30 * dt)); if (this.camPos.distanceTo(want) > 8) this.camPos.copy(want);

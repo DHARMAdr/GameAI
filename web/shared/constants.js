@@ -7,8 +7,10 @@
  * IMPROVE: move prices/recipes into JSON so you can balance without code edits.
  */
 
-export const VERSION = '0.1.0';
-export const WORLD_SIZE = 25000;      // metres: the map is 25 km x 25 km
+export const VERSION = '0.2.0';
+export const LAND_SIZE = 50000;       // metres: the Australia-shaped country fits a 50 km x 50 km square
+export const SEA_MARGIN = 25000;      // metres: 25 km of open ocean on every side of that square
+export const WORLD_SIZE = LAND_SIZE + 2 * SEA_MARGIN;   // 100 km x 100 km in total (coordinates run 0..WORLD_SIZE)
 export const SEA_LEVEL = 0;           // water surface height
 export const DEFAULT_SEED = 1337;
 export const DEFAULT_PORT = 8787;
