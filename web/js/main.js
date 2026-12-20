@@ -35,7 +35,7 @@ import { PlacedRenderer, SHAPES } from './craft3d.js';
 import { CaveRoom, CAVE_ENTRY, CAVE_EXIT } from './cave.js';
 import { Input, Player, Avatar } from './player.js';
 import { Audio3 } from './audio.js';
-import { Net } from './net.js';
+import { Net, pingServer } from './net.js';
 import { UI } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -73,6 +73,7 @@ class Game {
   /* ============================== callbacks for the UI ============================== */
   callbacks() {
     return {
+      quickPlay: () => this.quickPlay(),
       hasSession: () => !!this.w, sfx: (n) => { this.audio.init(); this.audio.play(n); },
       continueGame: () => { if (this.w) this.resume(); else { const n = Save.lastSlot() || [1, 2, 3].find((i) => Save.slotMeta(i)); if (n) this.loadSlot(n); } },
       startNew: (seed, slot) => { this.slot = slot; this.enterWorld({ seed, online: false }); },
@@ -101,6 +102,25 @@ class Game {
     const dpr = Math.min(window.devicePixelRatio || 1, 2) * this.settings.pixelRatio * this.adapt;
     this.renderer.setPixelRatio(dpr); this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
+  }
+
+
+  /* ============================== quick play ============================== */
+  /* One button for everyone: look for a known multiplayer server (last used first). If one answers,
+     join it and meet real players. If none answers (no internet, server off) play offline, where
+     the villagers (NPCs) are your only company. Offline play never needs internet. */
+  async quickPlay() {
+    const ui = this.ui; ui.toast('Looking for a server…');
+    const list = (ui.servers || []).slice();
+    const last = Save.getKV('lastServer', null);
+    list.sort((a, b) => (b.host === last) - (a.host === last));
+    const tests = await Promise.all(list.slice(0, 6).map(async (s) => { const p = Save.parseAddress(s.host, location.protocol === 'https:'); if (!p) return null; const r = await pingServer(p.http, 3000); return r ? { s, p, r } : null; }));
+    const hit = tests.find((t) => t);
+    if (hit) { Save.setKV('lastServer', hit.s.host); ui.toast('Joining ' + (hit.r.name || hit.s.name) + '…'); return this.joinServer(hit.p.ws, hit.s.name); }
+    ui.toast('No server found - playing offline. Villagers (NPCs) will keep you company.');
+    const n = Save.lastSlot() || [1, 2, 3].find((i) => Save.slotMeta(i));
+    if (n) return this.loadSlot(n);
+    this.slot = 1; return this.enterWorld({ seed: 1337, online: false });
   }
 
   /* ============================== entering a world ============================== */
@@ -182,7 +202,7 @@ class Game {
     this.leaveWorld();
     try {
       const welcome = await this.net.connect(url, { name: this.profile.name, color: parseInt(this.profile.color.slice(1), 16), hat: this.profile.hat | 0 }, this.netHandlers());
-      welcome.name = welcome.name || name; welcome.addr = url;
+      welcome.name = welcome.name || name; welcome.addr = url; try { Save.setKV('lastServer', new URL(url).host); } catch {}
       for (const p of welcome.players) this.addRemote(p);
       await this.enterWorld({ seed: welcome.seed, online: true, welcome });
     } catch (e) { this.net.close(); ui.reset('multi'); ui.renderServers(); ui.toast('Could not join: ' + e.message); }

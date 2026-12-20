@@ -68,6 +68,7 @@ ipcMain.handle('server:start', (e, opts = {}) => {
   if (serverProc) return { ok: true, already: true, ips: localIps() };
   const port = String(parseInt(opts.port) || 8787);
   const args = [path.join(__dirname, '..', 'server', 'server.js'), '--port', port, '--name', String(opts.name || 'My Crystal Server').slice(0, 40), '--max', String(parseInt(opts.max) || 16)];
+  args.push('--save', path.join(app.getPath('userData'), 'server-world.json'));
   if (opts.seed) args.push('--seed', String(parseInt(opts.seed) || 1337));
   /* ELECTRON_RUN_AS_NODE lets the Electron binary act as plain Node, so users need no separate Node install */
   serverProc = spawn(process.execPath, args, { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });

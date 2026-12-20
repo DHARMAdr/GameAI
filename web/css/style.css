@@ -55,3 +55,6 @@ label { display: flex; justify-content: space-between; align-items: center; gap:
 #underwater { position: absolute; inset: 0; background: rgba(20,90,150,.35); } #fade { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .35s; pointer-events: none; } #fade.on { opacity: 1; }
 canvas#bigmap { width: 100%; max-width: 720px; border-radius: 8px; image-rendering: auto; background: #123; }
 .meter { height: 8px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; width: 120px; } .meter div { height: 100%; background: var(--accent); }
+
+/* the big auto-play button on the title screen */
+button.primary { background: linear-gradient(135deg,#2d7fd6,#37b6ff); color: #fff; font-weight: 700; border-color: #7fd0ff; }

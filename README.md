@@ -5,7 +5,10 @@ A 25 km x 25 km land shaped like Australia, with deserts, snow mountains, rainfo
 lakes, waterfalls, caves, a volcano, 1800s villages and cities, ruins, and NPC villagers
 who live, work and improve their towns on their own.
 
-## Quick start
+## Install (no terminal needed)
+Open the **Actions** tab on GitHub -> *Build Windows app* -> *Run workflow*, then download `Crystal-Realms-Windows-Installer` from the finished run, unzip, and run the `.exe`. Press **Quick Play**: it joins a server if one is found, otherwise you play offline with NPC villagers.
+
+## Developer quick start
 ```
 npm install          # installs three.js + ws (and Electron for the desktop window)
 npm run desktop      # borderless desktop app (offline play + host a server from the menu)

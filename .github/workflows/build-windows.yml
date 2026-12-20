@@ -1,0 +1,33 @@
+# Build the Windows installer (Crystal-Realms-Setup-x.y.z.exe) on GitHub.
+# WHY: you do not need npm or a terminal. Press "Run workflow" on the Actions tab, wait a few
+#      minutes, then download the installer from the run's "Artifacts" (or from Releases when a
+#      version tag like v0.1.0 is pushed).
+# HOW: install deps, run the tests, run electron-builder (NSIS installer), upload the result.
+# IMPROVE: add code signing (so Windows SmartScreen trusts it) and mac/linux jobs.
+name: Build Windows app
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test
+      - run: npx electron-builder --win nsis --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Crystal-Realms-Windows-Installer
+          path: dist/Crystal-Realms-Setup-*.exe
+      - name: Attach to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Crystal-Realms-Setup-*.exe

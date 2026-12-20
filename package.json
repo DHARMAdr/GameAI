@@ -1,7 +1,7 @@
 {
   "name": "crystal-realms",
   "version": "0.1.0",
-  "description": "Open-world crystal exploration game: offline or multiplayer, 25x25 km Australia-shaped map, NPC villages.",
+  "description": "Crystal Realms - open-world crystal game",
   "type": "module",
   "main": "desktop/main.cjs",
   "scripts": {
@@ -10,13 +10,67 @@
     "test": "node tools/test-world.js && node tools/test-sim.js && node tools/test-server.js",
     "desktop": "electron .",
     "vendor": "node tools/copy-vendor.js",
-    "postinstall": "node tools/copy-vendor.js"
+    "postinstall": "node tools/copy-vendor.js",
+    "dist": "electron-builder --win nsis --publish never",
+    "dist:dir": "electron-builder --dir --publish never",
+    "icon": "node tools/make-icon.cjs"
   },
   "dependencies": {
-    "three": "0.187.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
-    "electron": "^33.0.0"
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8",
+    "three": "0.187.0"
+  },
+  "author": "DHARMAdr",
+  "build": {
+    "appId": "com.dharmadr.crystalrealms",
+    "productName": "Crystal Realms",
+    "asar": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "desktop/**",
+      "web/**",
+      "server/**",
+      "package.json",
+      "!**/*.map"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Crystal Realms"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "build/icon.png",
+      "category": "Game"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.games"
+    },
+    "artifactName": "Crystal-Realms-Setup-${version}.${ext}"
   }
 }

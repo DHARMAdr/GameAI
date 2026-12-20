@@ -40,5 +40,12 @@ NOT verified: real-GPU FPS (target 30+), Electron window (not run in the sandbox
 - Realistic art pass (Rust/Blender models, CC0 textures), more crystals/shapes, coin economy, quests.
 - Electron packaging (electron-builder), icons, auto-update.
 
+## 6b. Installer (added 2026-12-20)
+- Owner does NOT want npm/terminal: ship a standalone Windows installer built on GitHub, like ShortsForge ("Build Windows app" workflow).
+- `.github/workflows/build-windows.yml` (manual "Run workflow" or tag v*) runs tests, then electron-builder NSIS -> `Crystal-Realms-Setup-x.y.z.exe` (artifact; release on tags). Config is in package.json `build`; icon build/icon.png (tools/make-icon.cjs).
+- Installed app includes the server; "Start server here" hosts from the app (world saved in the user's app-data folder).
+- Quick Play button: pings saved servers (last used first); if one answers, joins it (other real players visible), else plays offline with NPC villagers. Offline needs no internet; online uses the internet/LAN.
+- Installer not code-signed: Windows SmartScreen may warn ("More info" -> "Run anyway").
+
 ## 7. Commands
 `npm install`, `npm run server`, `npm run desktop`, `npm test`, `node tools/copy-vendor.js`.

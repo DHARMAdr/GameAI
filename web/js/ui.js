@@ -31,6 +31,7 @@ export class UI {
     this.current = 'title'; this.stack = []; this.toastN = 0; this.servers = Save.loadServers(); this.rebinding = null;
     $('version').textContent = 'v' + VERSION + ' - build 1';
     const on = (id, f) => $(id).addEventListener('click', () => { cb.sfx && cb.sfx('click'); f(); });
+    on('btn-quick', () => cb.quickPlay());
     on('btn-continue', () => cb.continueGame());
     on('btn-new', () => this.go('newgame'));
     on('btn-multi', () => { this.go('multi'); this.renderServers(); });
