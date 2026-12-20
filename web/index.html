@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<!--
+  web/index.html - the page that holds the whole game
+  ---------------------------------------------------
+  WHY: a browser (and the desktop app) needs one HTML file to start from.
+  HOW: it has ONE <canvas> where the 3D world is drawn, and many <div> "screens"
+       (title menu, settings, shop...) that are shown/hidden by js/ui.js.
+       The "importmap" tells the browser where to find three.js locally, so the
+       game works offline.
+  IMPROVE: add a proper app icon and a web manifest, split the menus into components.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crystal Realms</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+  { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ===== custom title bar for the borderless desktop window (hidden in a normal browser) ===== -->
+  <div id="titlebar" class="hidden"><span class="drag">Crystal Realms</span>
+    <button id="tb-min" title="Minimize">–</button><button id="tb-max" title="Maximize">▢</button><button id="tb-close" title="Close">✕</button></div>
+
+  <!-- ===== loading ===== -->
+  <div id="loading" class="screen hidden"><div class="panel center"><h2 id="load-title">Generating world…</h2><div class="bar"><div id="load-bar"></div></div><p id="load-text" class="dim"></p></div></div>
+
+  <!-- ===== title menu ===== -->
+  <div id="title" class="screen">
+    <div class="panel menu">
+      <h1>◆ Crystal Realms</h1>
+      <p class="dim">Roam a 25 × 25 km land. Gather elemental crystals. Watch villages grow.</p>
+      <button id="btn-continue">Continue</button>
+      <button id="btn-new">New Game (offline)</button>
+      <button id="btn-multi">Multiplayer</button>
+      <button id="btn-load">Load Game</button>
+      <button id="btn-profile">Profile</button>
+      <button id="btn-settings">Settings</button>
+      <button id="btn-controls">Controls</button>
+      <button id="btn-quit" class="hidden">Quit</button>
+      <p class="dim small" id="version"></p>
+    </div>
+  </div>
+
+  <!-- ===== new game ===== -->
+  <div id="newgame" class="screen hidden"><div class="panel">
+    <h2>New Game</h2>
+    <label>World seed <input id="ng-seed" type="number" value="1337"></label>
+    <p class="dim small">The same seed always gives the same land. 1337 is the showcase map.</p>
+    <label>Save slot <select id="ng-slot"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></select></label>
+    <div class="row"><button id="ng-start">Start</button><button class="back">Back</button></div>
+  </div></div>
+
+  <!-- ===== load ===== -->
+  <div id="loadgame" class="screen hidden"><div class="panel"><h2>Load Game</h2><div id="slots"></div><button class="back">Back</button></div></div>
+
+  <!-- ===== multiplayer / server browser ===== -->
+  <div id="multi" class="screen hidden"><div class="panel wide">
+    <h2>Multiplayer</h2>
+    <div id="server-list"></div>
+    <div class="row">
+      <input id="srv-name" placeholder="Server name (optional)">
+      <input id="srv-addr" placeholder="Address e.g. 192.168.1.20:8787 or play.example.com">
+      <button id="srv-add">Add Server</button>
+    </div>
+    <div class="row"><button id="srv-refresh">Refresh</button><button id="srv-host">How to host a server</button><button class="back">Back</button></div>
+    <p class="dim small">Servers are saved on this device. A server runs the same world for everyone and keeps the villages growing.</p>
+  </div></div>
+
+  <!-- ===== host guide ===== -->
+  <div id="hostguide" class="screen hidden"><div class="panel wide scroll">
+    <h2>Create your own server</h2>
+    <div id="host-steps"></div>
+    <div class="row"><button id="host-start" class="hidden">Start a server on this PC (desktop app)</button><button class="back">Back</button></div>
+  </div></div>
+
+  <!-- ===== settings ===== -->
+  <div id="settings" class="screen hidden"><div class="panel wide scroll">
+    <h2>Settings</h2>
+    <div id="settings-body"></div>
+    <div class="row"><button id="set-save">Save</button><button class="back">Back</button></div>
+  </div></div>
+
+  <!-- ===== profile ===== -->
+  <div id="profile" class="screen hidden"><div class="panel">
+    <h2>Profile</h2>
+    <label>Player name <input id="pf-name" maxlength="16"></label>
+    <label>Coat colour <input id="pf-color" type="color"></label>
+    <label>Hat <select id="pf-hat"><option value="0">None</option><option value="1">Top hat</option><option value="2">Flat cap</option><option value="3">Explorer hat</option></select></label>
+    <div id="pf-stats" class="stats"></div>
+    <div class="row"><button id="pf-save">Save</button><button class="back">Back</button></div>
+  </div></div>
+
+  <!-- ===== controls help ===== -->
+  <div id="controls" class="screen hidden"><div class="panel">
+    <h2>Controls</h2>
+    <table class="keys">
+      <tr><td>W A S D / Arrow keys</td><td>Move</td></tr><tr><td>Mouse</td><td>Look around (360°)</td></tr>
+      <tr><td>Shift</td><td>Run</td></tr><tr><td>Space</td><td>Jump / swim up</td></tr><tr><td>Ctrl or C</td><td>Dive (in water)</td></tr>
+      <tr><td>Mouse wheel</td><td>Camera distance</td></tr><tr><td>V</td><td>First / third person</td></tr>
+      <tr><td>F</td><td>Use: shop, cave door</td></tr><tr><td>R</td><td>Craft menu (merge 5 crystals)</td></tr>
+      <tr><td>Left click</td><td>Place crafted item</td></tr><tr><td>Q / E</td><td>Change shape while placing</td></tr>
+      <tr><td>G</td><td>Crystal sense (point to nearest crystal)</td></tr><tr><td>I</td><td>Inventory</td></tr>
+      <tr><td>M</td><td>World map</td></tr><tr><td>T / Enter</td><td>Chat (multiplayer)</td></tr>
+      <tr><td>U</td><td>Unstuck (move to a safe place)</td></tr><tr><td>F5 / Esc</td><td>Quick save / Pause menu</td></tr>
+    </table>
+    <button class="back">Back</button>
+  </div></div>
+
+  <!-- ===== in-game HUD ===== -->
+  <div id="hud" class="hidden">
+    <div id="crosshair"></div>
+    <div id="top-left"><div id="loc"></div><div id="clock"></div><div id="fps"></div></div>
+    <canvas id="minimap" width="180" height="180"></canvas>
+    <div id="coins">◎ <span id="coin-n">0</span></div>
+    <div id="elements"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="toasts"></div>
+    <div id="npc-tip" class="hidden"></div>
+    <div id="chatlog"></div>
+    <input id="chatinput" class="hidden" maxlength="160" placeholder="Say something…">
+    <div id="breath" class="hidden"><div></div></div>
+    <div id="place-hint" class="hidden"></div>
+    <div id="underwater" class="hidden"></div>
+    <div id="fade"></div>
+  </div>
+
+  <!-- ===== pause ===== -->
+  <div id="pause" class="screen hidden"><div class="panel menu">
+    <h2>Paused</h2>
+    <button id="p-resume">Resume</button><button id="p-save">Save Game</button><button id="p-unstuck">Unstuck me</button>
+    <button id="p-settings">Settings</button><button id="p-controls">Controls</button><button id="p-quit">Quit to Title</button>
+  </div></div>
+
+  <!-- ===== shop / craft / inventory / map ===== -->
+  <div id="shop" class="screen hidden"><div class="panel wide scroll"><h2 id="shop-title">Shop</h2><div id="shop-body"></div><button class="close">Close</button></div></div>
+  <div id="craft" class="screen hidden"><div class="panel wide scroll"><h2>Crystal Crafting</h2><p class="dim">Merge 5 crystals of one element to create something. Pick a shape, then click in the world to place it.</p><div id="craft-body"></div><button class="close">Close</button></div></div>
+  <div id="inventory" class="screen hidden"><div class="panel scroll"><h2>Inventory</h2><div id="inv-body"></div><button class="close">Close</button></div></div>
+  <div id="worldmap" class="screen hidden"><div class="panel wide"><h2>World Map <span class="dim small">(25 × 25 km)</span></h2><canvas id="bigmap" width="720" height="720"></canvas><button class="close">Close</button></div></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "crystal-realms",
+  "version": "0.1.0",
+  "description": "Open-world crystal exploration game: offline or multiplayer, 25x25 km Australia-shaped map, NPC villages.",
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "server": "node server/server.js",
+    "start": "node server/server.js",
+    "test": "node tools/test-world.js && node tools/test-sim.js && node tools/test-server.js",
+    "desktop": "electron .",
+    "vendor": "node tools/copy-vendor.js",
+    "postinstall": "node tools/copy-vendor.js"
+  },
+  "dependencies": {
+    "three": "0.187.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  }
+}
