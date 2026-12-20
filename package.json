@@ -1,6 +1,6 @@
 {
   "name": "crystal-realms",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Crystal Realms - open-world crystal game",
   "type": "module",
   "main": "desktop/main.cjs",
@@ -13,7 +13,8 @@
     "postinstall": "node tools/copy-vendor.js",
     "dist": "electron-builder --win nsis --publish never",
     "dist:dir": "electron-builder --dir --publish never",
-    "icon": "node tools/make-icon.cjs"
+    "icon": "node tools/make-icon.cjs",
+    "build:web": "node tools/make-precache.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

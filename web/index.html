@@ -12,7 +12,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <title>Crystal Realms</title>
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
@@ -145,5 +150,7 @@
   <div id="worldmap" class="screen hidden"><div class="panel wide"><h2>World Map <span class="dim small">(25 × 25 km)</span></h2><canvas id="bigmap" width="720" height="720"></canvas><button class="close">Close</button></div></div>
 
   <script type="module" src="js/main.js"></script>
+  <!-- PWA: the service worker keeps a copy of the game so it opens offline (needs https or localhost) -->
+  <script>if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 </body>
 </html>

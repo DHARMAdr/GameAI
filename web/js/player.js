@@ -39,8 +39,8 @@ export class Input {
       if (!this.enabled) return;
       if (this.locked || this.drag) { this.dx += e.movementX || 0; this.dy += e.movementY || 0; }
     });
-    canvas.addEventListener('mousedown', (e) => { if (!this.enabled) return; if (e.button === 0) this.pressed.add('Mouse0'); if (!this.locked && e.button === 2) this.drag = true; });
-    addEventListener('mouseup', () => { this.drag = false; });
+    canvas.addEventListener('mousedown', (e) => { if (!this.enabled) return; if (e.button === 0) { this.pressed.add('Mouse0'); this.mouseDown = true; } if (!this.locked && e.button === 2) this.drag = true; });
+    addEventListener('mouseup', () => { this.drag = false; this.mouseDown = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => { if (this.enabled) this.wheel += Math.sign(e.deltaY); }, { passive: true });
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; if (!this.locked && this.enabled && this.onUnlock) this.onUnlock(); });

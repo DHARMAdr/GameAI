@@ -1,0 +1,26 @@
+# Publishes the game as a website (and installable PWA) on GitHub Pages:  https://dharmadr.github.io/GameAI/
+# ONE-TIME SETUP: GitHub -> repo Settings -> Pages -> Build and deployment -> Source = "GitHub Actions".
+# Then open the link on a phone: Chrome menu -> "Install app" (Android) or Safari Share -> "Add to Home Screen" (iPhone).
+# The game then works with NO internet. (Multiplayer needs a server address; the website itself is only the game files.)
+name: Deploy web version (PWA)
+on:
+  workflow_dispatch:
+  push:
+    branches: [crystal-realms-v0.1, main]
+    paths: ['web/**', '.github/workflows/deploy-pages.yml']
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node tools/make-precache.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: web }
+      - id: d
+        uses: actions/deploy-pages@v4

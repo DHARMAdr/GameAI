@@ -1,0 +1,36 @@
+# Builds the iPhone/iPad project in the cloud on a Mac runner.
+# HONEST LIMIT: Apple only lets you install an app on a real iPhone if it is signed with an Apple Developer
+#   account (99 USD per year). Without that account this workflow produces a SIMULATOR build (Crystal-Realms-iOS-Simulator.zip)
+#   that proves the app compiles. For your real iPhone today, use the PWA: open the game link in Safari ->
+#   Share -> "Add to Home Screen" (works offline, full screen). See docs/MOBILE.md for the signed-IPA steps.
+name: Build iOS app
+on:
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install --ignore-scripts
+      - run: node tools/copy-vendor.js && node tools/make-precache.js
+      - run: npm install --no-save --ignore-scripts @capacitor/core@6 @capacitor/cli@6 @capacitor/ios@6
+      - run: npx cap add ios
+      - name: Landscape only
+        run: |
+          P=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations: string UIInterfaceOrientationLandscapeLeft" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations: string UIInterfaceOrientationLandscapeRight" "$P"
+      - run: npx cap sync ios
+      - name: Build for the simulator (no signing)
+        run: |
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          cd build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/Crystal-Realms-iOS-Simulator.zip" App.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Crystal-Realms-iOS-Simulator
+          path: Crystal-Realms-iOS-Simulator.zip

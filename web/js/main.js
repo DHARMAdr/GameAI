@@ -41,6 +41,8 @@ import { Input, Player, Avatar } from './player.js';
 import { Audio3 } from './audio.js';
 import { Fx3D } from './pixelfx3d.js';
 import { Spells } from './spells.js';
+import { Dragons } from './dragons.js';
+import { TouchControls, isTouch } from './touch.js';
 import { Net, pingServer } from './net.js';
 import { UI } from './ui.js';
 
@@ -50,6 +52,8 @@ const nap = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 class Game {
   constructor() {
     this.settings = Save.loadSettings(); this.profile = Save.loadProfile();
+    /* first start on a phone/tablet: use the light graphics preset and 30 FPS so it runs smoothly */
+    if (isTouch() && !localStorage.getItem('cr_settings')) { Object.assign(this.settings, Save.QUALITY.low, { quality: 'low', fpsCap: 30, showFps: false }); Save.saveSettings(this.settings); }
     this.canvas = $('game');
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = this.settings.shadows; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -67,6 +71,7 @@ class Game {
     this.craft = null; this.ghost = null; this.sense = null; this.cave = null; this.nearCave = null; this.nearShop = null; this.walked = 0;
 
     this.ui = new UI(this.callbacks(), this.settings, this.profile);
+    if (isTouch()) this.touch = new TouchControls(this);
     this.ui.showFps(this.settings.showFps);
     addEventListener('resize', () => this.resize()); this.resize();
     addEventListener('keydown', (e) => this.onKey(e));
@@ -163,6 +168,8 @@ class Game {
     this.w = { state, sim, scene, env, terrain, water, settle, npcs, veg, crystals, placed, effects, fx, world: state.world };
     if (!this.spells) this.spells = new Spells(this);
     this.spells.attach(this.w);
+    if (!this.dragons) this.dragons = new Dragons(this);
+    this.dragons.attach(this.w);
     this.player = new Player(scene, this.input, S, this.profile); this.player.avatar.setTag(this.profile.name);
     scene.add(this.camera);
 
@@ -203,6 +210,7 @@ class Game {
     if (this.w) { this.w.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
     if (this.cave) { this.cave = null; }
     if (this.spells) { this.spells.detach(); this.spells.show(false); }
+    if (this.dragons) this.dragons.detach();
     this.w = null; this.player = null; this.remote.clear(); this.npcNet.clear(); this.npcMeta.clear(); this.pending.clear(); this.ghost = null; this.craft = null; this.sense = null; this.online = false;
   }
 
@@ -311,6 +319,8 @@ class Game {
 
   /* ============================== interaction ============================== */
   interact() {
+    if (this.dragons.mount) return this.dragons.land();
+    if (this.nearDragon) return this.dragons.start(this.nearDragon);
     if (this.cave) { if (this.nearExit) this.leaveCave(); else if (this.nearShop) this.openShop(this.nearShop); return; }
     if (this.nearCave) this.enterCave(this.nearCave);
     else if (this.nearDoor) this.enterBuilding(this.nearDoor.b, this.nearDoor.v);
@@ -447,14 +457,16 @@ class Game {
     try {
       const running = this.mode === 'playing' || (this.online && this.mode !== 'title');
       const ctx = { world: W.world, villages: W.state.villages, cave: this.cave && this.cave.room, wind: (x, y, z) => W.placed.windAt(x, y, z) };
-      if (this.mode === 'playing') {
+      if (this.mode === 'playing' && this.dragons.mount) {
+        this.dragons.step(dt); this.ui.prompt(this.dragons.mount && this.dragons.mount.y - this.w.world.height(this.dragons.mount.x, this.dragons.mount.z) < 14 ? 'F  Land' : null);
+      } else if (this.mode === 'playing') {
         this.playerStep(dt, ctx);
       } else this.player.updateCamera(this.camera, dt, ctx);
       /* world simulation: offline only while actually playing; online the server runs it */
       if (!this.online) { if (this.mode === 'playing' || this.mode === 'panel') W.sim.step(dt, [{ x: this.player.pos.x, z: this.player.pos.z }]); }
       else W.state.clock += dt;
       this.updateVisuals(dt, ctx);
-      W.fx.update(dt); if (this.mode === 'playing') this.spells.update(dt);
+      W.fx.update(dt); this.dragons.update(dt); if (this.mode === 'playing') this.spells.update(dt);
       this.hudT -= dt; if (this.hudT <= 0) { this.hudT = 0.2; this.refreshHud(); }
       this.mapT -= dt; if (this.mapT <= 0 && this.mode === 'playing') { this.mapT = 0.2; this.drawMinimap(); }
       if (this.online) this.updateRemote(dt);
@@ -494,13 +506,14 @@ class Game {
 
   updatePrompts() {
     const p = this.player.pos, W = this.w; let text = null;
-    this.nearShop = null; this.nearCave = null; this.nearExit = false; this.nearDoor = null;
+    this.nearShop = null; this.nearCave = null; this.nearExit = false; this.nearDoor = null; this.nearDragon = null;
     if (this.cave) {
       const room = this.cave.room, ex = room.exitPos || CAVE_EXIT;
       if (Math.hypot(p.x - ex.x, p.z - ex.z) < (ex.r || 7)) { this.nearExit = true; text = this.cave.interior ? 'F  Leave the building' : 'F  Leave the cave'; }
       else if (room.counter && Math.hypot(p.x - room.counter.x, p.z - room.counter.z) < room.counter.r) { this.nearShop = this.shopFor; text = 'F  Talk to the merchant (shop)'; }
     } else {
-      for (const c of W.state.allCaves()) if (Math.hypot(c.x - p.x, c.z - p.z) < 7) { this.nearCave = c; text = 'F  Enter ' + c.name; break; }
+      const dr = this.dragons.nearest(p); if (dr) { this.nearDragon = dr; text = 'F  Ride the ' + dr.name; }
+      if (!text) for (const c of W.state.allCaves()) if (Math.hypot(c.x - p.x, c.z - p.z) < 7) { this.nearCave = c; text = 'F  Enter ' + c.name; break; }
       if (!text) for (const v of W.state.villages) {
         if (Math.hypot(v.x - p.x, v.z - p.z) > v.radius * 1.8) continue;
         for (const b of v.buildings) {

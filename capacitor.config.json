@@ -1,0 +1,8 @@
+{
+  "appId": "com.dharmadr.crystalrealms",
+  "appName": "Crystal Realms",
+  "webDir": "web",
+  "backgroundColor": "#0b1020",
+  "server": { "androidScheme": "http", "cleartext": true },
+  "android": { "allowMixedContent": true }
+}
