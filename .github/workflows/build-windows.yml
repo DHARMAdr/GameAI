@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    branches: [crystal-realms-v0.1, main]
 permissions:
   contents: write
 jobs:
