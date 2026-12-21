@@ -92,7 +92,7 @@ export class Boss {
     if (b.state === 'wake') { b.t -= dt; if (d < WAKE) { b.state = 'fight'; g.audio.play('roar'); g.spells.shake(0.4); } }
     else {
       const want = Math.atan2(dx, dz); let da = want - b.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); if (!b.atk || b.atk.turn) b.yaw += da * Math.min(1, dt * 3);
-      b.cd -= dt;
+      b.cd -= dt * (b.hp < MAX_HP * 0.3 ? 1.6 : 1);   // enraged below 30% health: attacks come faster
       if (b.atk) {
         b.atk.t -= dt;
         if (b.atk.kind === 'charge' && b.atk.go) { b.x += Math.sin(b.yaw) * 18 * dt; b.z += Math.cos(b.yaw) * 18 * dt; moving = 1; if (d < 3.4 && !b.atk.hitDone) { b.atk.hitDone = true; this.hurtP(26, b); } }
@@ -104,7 +104,7 @@ export class Boss {
     this.c.obj.position.set(b.x, b.y, b.z); this.c.obj.rotation.y = b.yaw; this.c.animate(dt, moving, 'move');
     /* HUD bar */
     this.bar.style.display = b.state === 'fight' ? 'block' : 'none';
-    if (b.state === 'fight') { this.bar.firstChild.textContent = b.name; this.bar.querySelector('i').style.width = Math.max(0, b.hp / MAX_HP * 100) + '%'; }
+    if (b.state === 'fight') { this.bar.firstChild.textContent = b.name + (b.hp < MAX_HP * 0.3 ? '  (ENRAGED)' : ''); this.bar.querySelector('i').style.width = Math.max(0, b.hp / MAX_HP * 100) + '%'; }
   }
   hurtP(dmg, b) { this.g.combat.hurtPlayer(dmg, b.x, b.z); }
   startAttack(b, d) {

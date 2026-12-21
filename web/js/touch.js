@@ -34,6 +34,10 @@ const BTN = [  // id, label, css position, type
   ['down', '⤓', 'right:96px;bottom:150px', 'key', 'ShiftLeft', 'ride'],
   ['atk', '⚔', 'right:96px;bottom:60px;width:70px;height:70px', 'mouse'],
   ['use', 'F', 'right:26px;bottom:34px', 'tap', 'KeyF'],
+  ['roll', '↻', 'right:176px;bottom:34px', 'tap', 'KeyQ'],          // dodge roll
+  ['talk', 'E', 'right:176px;bottom:100px', 'tap', 'KeyE'],         // talk to villagers / quest givers
+  ['block', '🛡', 'right:176px;bottom:166px', 'rmouse'],            // hold to block
+  ['quests', 'J', 'left:182px;top:88px;width:46px;height:46px', 'tap', 'KeyJ'],
   ['run', '»', 'left:176px;bottom:30px', 'toggle', 'ShiftLeft'],
   ['menu', '☰', 'left:14px;top:88px;width:46px;height:46px', 'menu'],
   ['map', '🗺', 'left:70px;top:88px;width:46px;height:46px', 'tap', 'KeyM'],
@@ -65,9 +69,10 @@ export class TouchControls {
       if (type === 'key') this.key(code, true); else if (type === 'tap') this.tap(code);
       else if (type === 'toggle') { const on = !this.keys.has(code); this.key(code, on); b.classList.toggle('on', on); return; }
       else if (type === 'mouse') { g.canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true })); }
+      else if (type === 'rmouse') { g.canvas.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true })); }
       else if (type === 'menu') g.pause();
     });
-    const end = (e) => { if (type === 'toggle') return; b.classList.remove('on'); if (type === 'key') this.key(code, false); if (type === 'mouse') dispatchEvent(new MouseEvent('mouseup', { button: 0 })); };
+    const end = (e) => { if (type === 'toggle') return; b.classList.remove('on'); if (type === 'key') this.key(code, false); if (type === 'mouse') dispatchEvent(new MouseEvent('mouseup', { button: 0 })); if (type === 'rmouse') dispatchEvent(new MouseEvent('mouseup', { button: 2 })); };
     b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
   }
   /* the free area: left third = joystick (appears where you touch), the rest = look */
