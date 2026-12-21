@@ -44,3 +44,7 @@ We merge A into the game, and reuse the *looks and ideas* of B as themed distric
 - Touch controls (joystick, drag-look, buttons) + low-quality preset, PWA (installable, offline), Android APK (Capacitor via GitHub Actions). iPhone needs a Mac build + paid Apple account; the PWA works on iPhone meanwhile.
 
 ### Business prompts (Steam page, 60-day marketing plan) - not code; can be written as docs on request.
+
+## Added in v0.4.0
+Done: 3D-PACK heroes/NPCs/wildlife, reaction AI, combat, quests, Ruin Warden boss, golden-hour lighting.
+Next: touch buttons (block/roll/talk), server-side combat, boss enrage + sound, famous buildings and themed towns, flying-character form, character option in Settings, Blender realism pass, license check for 3D-PACK.

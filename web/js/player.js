@@ -16,6 +16,7 @@
  *   ledge grabbing, footstep sounds that depend on the ground type, stamina.
  */
 import * as THREE from 'three';
+import { loadCreature, isPackId } from './creatures.js';
 import { clamp, lerp } from '../shared/util.js';
 import { CAVE_Y, WORLD_SIZE } from '../shared/constants.js';
 import { CAVE_R } from './cave.js';
@@ -39,8 +40,8 @@ export class Input {
       if (!this.enabled) return;
       if (this.locked || this.drag) { this.dx += e.movementX || 0; this.dy += e.movementY || 0; }
     });
-    canvas.addEventListener('mousedown', (e) => { if (!this.enabled) return; if (e.button === 0) { this.pressed.add('Mouse0'); this.mouseDown = true; } if (!this.locked && e.button === 2) this.drag = true; });
-    addEventListener('mouseup', () => { this.drag = false; this.mouseDown = false; });
+    canvas.addEventListener('mousedown', (e) => { if (!this.enabled) return; if (e.button === 0) { this.pressed.add('Mouse0'); this.mouseDown = true; } if (e.button === 2) { this.rightDown = true; if (!this.locked) this.drag = true; } });
+    addEventListener('mouseup', () => { this.drag = false; this.mouseDown = false; this.rightDown = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => { if (this.enabled) this.wheel += Math.sign(e.deltaY); }, { passive: true });
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; if (!this.locked && this.enabled && this.onUnlock) this.onUnlock(); });
@@ -97,12 +98,14 @@ export class Avatar {
     this.hat = new THREE.Group(); this.hat.position.set(0, 2.12, 0); this.setHat(hat);
     this.gear = new THREE.Group();                 // swords, staffs, wings... swapped by setCharacter
     this.model.add(this.torso, this.head, this.legL, this.legR, this.armL, this.armR, this.pack, this.hat, this.gear);
-    this.phase = 0; this.tag = null; this.yOff = 0; this.character = null; this.wings = [];
+    this.phase = 0; this.tag = null; this.yOff = 0; this.character = null; this.wings = []; this.packC = null; this.packId = null; this.eyeH = 1.65; this.scaleH = 1;
     this.setCharacter(character);
   }
   setColor(c) { this.coat.color.set(c); }
   setCharacter(id) {
     if (this.character === id) return; this.character = id;
+    if (isPackId(id)) { this.setPack(id); return; }
+    this.setPack(null);
     this.gear.clear(); this.wings = []; this.pack.visible = id === 'explorer' || id === 'ranger';
     const g = this.gear, add = (geo, m, x, y, z, parent = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
     const steel = new THREE.MeshStandardMaterial({ color: 0xaab2bd, roughness: 0.35, metalness: 0.8 }), gold = new THREE.MeshStandardMaterial({ color: 0xd8a62a, roughness: 0.4, metalness: 0.7 });
@@ -137,9 +140,28 @@ export class Avatar {
     else if (h === 5) { add(new THREE.ConeGeometry(0.28, 0.7, 10), purple, 0.3); add(new THREE.CylinderGeometry(0.4, 0.4, 0.03, 12), purple, 0.0); }                // wizard hat
     else if (h === 6) { add(new THREE.ConeGeometry(0.27, 0.4, 8), green, 0.12); }                                                                                  // hood
   }
-  setTag(name) { if (this.tag) { this.group.remove(this.tag); this.tag.material.map.dispose(); } this.tag = makeNameTag(name); this.tag.position.y = HEIGHT + 0.55; this.tag.scale.set(2.2, 0.42, 1); this.group.add(this.tag); }
+  /* Use a 3D-PACK model (id like 'HUM_0101') instead of the built-in boxy person. Any other id restores the built-in one.
+     The old model stays visible until the download finishes, so there is never an empty player. */
+  async setPack(id) {
+    if (this.packId === id) return; this.packId = id;
+    if (!isPackId(id)) { if (this.packC) { this.group.remove(this.packC.obj); this.packC.dispose(); this.packC = null; } this.model.visible = true; this.eyeH = 1.65; this.scaleH = 1; this.tagY(HEIGHT + 0.55); return; }
+    try {
+      const c = await loadCreature(id); if (this.packId !== id) return;
+      if (this.packC) { this.group.remove(this.packC.obj); this.packC.dispose(); }
+      this.packC = c; this.group.add(c.obj); this.model.visible = false;
+      this.eyeH = Math.max(0.5, c.height * 0.93); this.scaleH = clamp(c.height / HEIGHT, 0.45, 2.5); this.tagY(c.height + 0.55);
+    } catch (e) { console.warn('pack model failed', id, e); }
+  }
+  tagY(y) { if (this.tag) this.tag.position.y = y; this.tagH = y; }
+  setTag(name) { if (this.tag) { this.group.remove(this.tag); this.tag.material.map.dispose(); } this.tag = makeNameTag(name); this.tag.position.y = this.tagH || HEIGHT + 0.55; this.tag.scale.set(2.2, 0.42, 1); this.group.add(this.tag); }
   /* anim: speed in m/s, mode 'walk' | 'swim' | 'air'. The caller adds avatar.yOff to the height (swimming sinks the body). */
   animate(dt, speed, mode) {
+    if (this.packC) {                       // 3D-PACK model: its own named-part animation
+      this.yOff = 0; this.group.rotation.x = 0; const c = this.packC;
+      if (mode === 'swim') { this.yOff = -0.3; this.group.rotation.x = 0.7; }
+      if (mode === 'sit') this.yOff = -0.3;
+      c.animate(dt, clamp(speed / 7, 0, 1), mode === 'air' ? 'fly' : this.dying ? 'dead' : 'move'); return;
+    }
     this.phase += dt * (3 + speed * 1.1);
     const s = Math.sin(this.phase), k = clamp(speed / 6, 0, 1.4);
     this.yOff = 0;
@@ -302,7 +324,7 @@ export class Player {
 
   /* Update the camera. Returns nothing; writes into camera. */
   updateCamera(camera, dt, ctx) {
-    const p = this.pos, head = new THREE.Vector3(p.x, p.y + (this.swimming ? 0.9 : 1.65), p.z);
+    const p = this.pos, head = new THREE.Vector3(p.x, p.y + (this.swimming ? 0.9 * this.avatar.scaleH : this.avatar.eyeH), p.z);
     if (this.first) {
       camera.position.copy(head).add(new THREE.Vector3(0, 0.1, 0));
       const cp = Math.cos(this.pitch * -1 + 0), look = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
@@ -310,10 +332,11 @@ export class Player {
     }
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, sp, Math.cos(this.yaw) * cp);           // from player to camera
+    const sc = this.avatar.scaleH, camDist = this.dist * sc;
     const ground = (x, z) => (ctx.cave ? ctx.cave.groundY(x, z) : ctx.world.height(x, z));
-    let d = this.dist;
+    let d = camDist;
     /* shorten so the camera does not sit inside the terrain */
-    for (let t = 0.6; t <= this.dist; t += 0.55) {
+    for (let t = 0.6; t <= camDist; t += 0.55) {
       const x = head.x + dir.x * t, y = head.y + dir.y * t, z = head.z + dir.z * t;
       if (y < ground(x, z) + 0.35) { d = Math.max(1.0, t - 0.7); break; }
     }

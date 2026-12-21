@@ -14,4 +14,7 @@ fs.mkdirSync(to, { recursive: true });
 for (const f of ['three.module.js', 'three.core.js']) fs.copyFileSync(path.join(from, 'build', f), path.join(to, f));
 fs.mkdirSync(path.join(to, 'addons/utils'), { recursive: true });
 fs.copyFileSync(path.join(from, 'examples/jsm/utils/BufferGeometryUtils.js'), path.join(to, 'addons/utils/BufferGeometryUtils.js'));
+fs.mkdirSync(path.join(to, 'addons/loaders'), { recursive: true });   // GLB model loader + clone helper for the 3D-PACK creatures
+fs.copyFileSync(path.join(from, 'examples/jsm/loaders/GLTFLoader.js'), path.join(to, 'addons/loaders/GLTFLoader.js'));
+fs.copyFileSync(path.join(from, 'examples/jsm/utils/SkeletonUtils.js'), path.join(to, 'addons/utils/SkeletonUtils.js'));
 console.log('three.js copied to web/vendor/three');

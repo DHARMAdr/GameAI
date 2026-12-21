@@ -112,12 +112,13 @@ export class Spells {
       }
     }
     this.scare(x, z, r * 3);
+    if (g.life) g.life.blast(x, z, r, Math.min(power, 120) * 0.6);
     this.push(x, z, r * 2.2, Math.min(power, 120) * 0.012);
   }
   scare(x, z, r) {                                                                // villagers near a blast run away from it
     for (const n of this.g.w.state.npcs.values()) {
       if (Math.hypot(n.x - x, n.z - z) > r) continue;
-      n.scared = 6; n.speech = ['Aaah!', 'What was that?!', 'Run!', 'Not my house!', 'Help!'][Math.floor(Math.random() * 5)]; n.speechT = 3;
+      if (this.g.w.sim.scareNpc) this.g.w.sim.scareNpc(n, x, z, 6);
     }
   }
   /* turn a building into 60-200 stone/wood pieces with physics */

@@ -114,11 +114,20 @@ wss.on('connection', (ws) => {
       if (m.t !== 'hello') return;
       if (clients.size >= MAX) { ws.send(JSON.stringify({ t: 'error', msg: 'Server full' })); return ws.close(); }
       if (m.version !== VERSION) { ws.send(JSON.stringify({ t: 'error', msg: `Version mismatch: server ${VERSION}, you ${m.version}` })); return ws.close(); }
-      me = { ws, id: nextId++, name: String(m.name || 'Player').slice(0, 20), color: m.color | 0, hat: m.hat | 0, character: String(m.character || 'explorer').slice(0, 12), x: 0, y: 0, z: 0, r: 0, a: 0, known: new Set(), last: Date.now(), msgs: 0 };
+      /* ONE HERO PER PLAYER: if another player already uses this 3D-PACK character, give the newcomer the next free one of the same kind. */
+      let ch = String(m.character || 'explorer').slice(0, 12);
+      const mm = /^(HUM|MON|ANI)_(\d{4})$/.exec(ch);
+      if (mm) {
+        const max = { HUM: 600, MON: 400, ANI: 200 }[mm[1]], taken = new Set([...clients.values()].map((c) => c.character));
+        let n = Math.min(max, Math.max(1, +mm[2]));
+        for (let i = 0; i < max && taken.has(`${mm[1]}_${String(n).padStart(4, '0')}`); i++) n = n % max + 1;
+        ch = `${mm[1]}_${String(n).padStart(4, '0')}`;
+      }
+      me = { ws, id: nextId++, name: String(m.name || 'Player').slice(0, 20), color: m.color | 0, hat: m.hat | 0, character: ch, x: 0, y: 0, z: 0, r: 0, a: 0, known: new Set(), last: Date.now(), msgs: 0 };
       clients.set(me.id, me);
       const start = state.world.start;
       send(me, {
-        t: 'welcome', id: me.id, seed: SEED, name: NAME, motd: MOTD, clock: state.clock,
+        t: 'welcome', id: me.id, character: me.character, seed: SEED, name: NAME, motd: MOTD, clock: state.clock,
         collected: [...state.collected.entries()], placed: state.placed, edits: state.world.edits,
         villages: state.villages.map((v) => ({ id: v.id, level: v.level, stock: v.stock, buildings: v.buildings, ver: v.ver })),
         players: [...clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name, color: c.color, hat: c.hat, character: c.character })),

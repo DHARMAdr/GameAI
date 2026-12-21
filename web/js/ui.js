@@ -15,6 +15,7 @@ import { ELEMENTS, ELEMENT_IDS, CRAFT_COST, VERSION, DEFAULT_PORT } from '../sha
 import * as Save from './save.js';
 import { pingServer } from './net.js';
 import { CHARACTERS } from './player.js';
+import { Catalog, loadCatalog } from './creatures.js';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, props = {}, ...kids) {
@@ -47,7 +48,7 @@ export class UI {
     on('srv-host', () => { this.buildHostGuide(); this.go('hostguide'); });
     on('host-start', () => this.hostHere());
     on('set-save', () => { Save.saveSettings(this.settings); cb.settingsChanged(); this.toast('Settings saved'); this.back(); });
-    on('pf-save', () => { this.profile.name = ($('pf-name').value || 'Explorer').slice(0, 16); this.profile.color = $('pf-color').value; this.profile.hat = +$('pf-hat').value; this.profile.character = $('pf-char').value; Save.saveProfile(this.profile); cb.profileChanged(); this.toast('Profile saved'); this.back(); });
+    on('pf-save', () => { this.profile.name = ($('pf-name').value || 'Explorer').slice(0, 16); this.profile.color = $('pf-color').value; this.profile.hat = +$('pf-hat').value; this.profile.character = this.pickChar || $('pf-char').value; Save.saveProfile(this.profile); cb.profileChanged(); this.toast('Profile saved'); this.back(); });
     on('p-resume', () => cb.resume());
     on('p-save', () => cb.saveNow());
     on('p-unstuck', () => { cb.unstuck(); cb.resume(); });
@@ -182,8 +183,23 @@ export class UI {
   /* ---------- profile ---------- */
   fillProfile() {
     const p = this.profile; $('pf-name').value = p.name; $('pf-color').value = p.color; $('pf-hat').value = p.hat; { const sel = $('pf-char'); if (!sel.options.length) for (const c of CHARACTERS) sel.add(new Option(c.name, c.id)); sel.value = p.character || 'explorer'; }
+    this.pickChar = p.character || 'explorer'; this.fillPack();
     const s = p.stats;
     $('pf-stats').innerHTML = `<div>Play time</div><div>${fmtTime(s.playtime)}</div><div>Crystals collected</div><div>${s.crystals}</div><div>Things crafted</div><div>${s.crafted}</div><div>Coins earned</div><div>${s.coinsEarned}</div><div>Distance walked</div><div>${(s.distance / 1000).toFixed(1)} km</div><div>Games saved</div><div>${s.saves}</div>`;
+  }
+
+  /* The 3D-PACK hero list: filter by group or text, click one to choose it (it previews on your player at once). */
+  async fillPack() {
+    await loadCatalog(); const list = $('pf-plist'), g = $('pf-pgroup').value, q = $('pf-psearch').value.toLowerCase();
+    if (!this.packWired) {
+      this.packWired = true;
+      $('pf-pgroup').onchange = $('pf-psearch').oninput = () => this.fillPack();
+      $('pf-char').onchange = () => { this.pickChar = $('pf-char').value; list.selectedIndex = -1; this.cb.previewChar && this.cb.previewChar(this.pickChar); };
+      list.onchange = () => { this.pickChar = list.value; const c = Catalog.byId.get(list.value); $('pf-pinfo').innerHTML = c ? `<div>${c.n}</div><div>${c.sub} - ${c.h} m - ${c.t}</div>` : ''; this.cb.previewChar && this.cb.previewChar(list.value); };
+    }
+    list.innerHTML = '';
+    for (const c of Catalog.list) { if (g && c.g !== g && c.sub !== g) continue; if (q && !(c.n + ' ' + c.arch).toLowerCase().includes(q)) continue; list.add(new Option(`${c.n}  (${c.sub})`, c.id)); if (list.options.length >= 300) break; }
+    if (Catalog.byId.has(this.pickChar)) { list.value = this.pickChar; const c = Catalog.byId.get(this.pickChar); $('pf-pinfo').innerHTML = `<div>${c.n}</div><div>${c.sub} - ${c.h} m - ${c.t}</div>`; }
   }
 
   /* ---------- HUD ---------- */

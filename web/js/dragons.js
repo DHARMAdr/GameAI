@@ -186,6 +186,7 @@ export class Dragons {
   /* ---------------- riding ---------------- */
   start(d) {
     const g = this.g, pl = g.player; this.mount = d; d.state = 'ride'; d.v = 14; d.yaw = pl.yaw + Math.PI; d.pit = 0.15; d.bank = 0; d.t = 0;
+    if (g.quests) g.quests.event('ride');
     pl.avatar.group.visible = true; g.audio.play('roar'); g.spells.shake(0.3);
     g.ui.toast(`${d.name}:  mouse = steer · W/S = speed · Space up · Shift down · click = fire · F = land`);
   }

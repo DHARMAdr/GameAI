@@ -42,6 +42,10 @@ import { Audio3 } from './audio.js';
 import { Fx3D } from './pixelfx3d.js';
 import { Spells } from './spells.js';
 import { Dragons } from './dragons.js';
+import { Life } from './life.js';
+import { Combat } from './combat.js';
+import { Quests } from './quests.js';
+import { Boss } from './boss.js';
 import { TouchControls, isTouch } from './touch.js';
 import { Net, pingServer } from './net.js';
 import { UI } from './ui.js';
@@ -91,6 +95,7 @@ class Game {
       loadSlot: (n) => this.loadSlot(n),
       joinServer: (url, name) => this.joinServer(url, name),
       settingsChanged: (live) => this.applySettings(),
+      previewChar: (id) => { if (this.player) this.player.avatar.setCharacter(id); },
       profileChanged: () => { if (this.player) { this.player.avatar.setColor(this.profile.color); this.player.avatar.setHat(this.profile.hat | 0); this.player.avatar.setCharacter(this.profile.character || 'explorer'); } },
       resume: () => this.resume(), saveNow: () => this.saveGame(true), unstuck: () => this.unstuck(), quitToTitle: () => this.quitToTitle(),
       closePanel: () => this.closePanel(),
@@ -170,7 +175,12 @@ class Game {
     this.spells.attach(this.w);
     if (!this.dragons) this.dragons = new Dragons(this);
     this.dragons.attach(this.w);
+    if (!this.life) this.life = new Life(this);
+    if (!this.combat) this.combat = new Combat(this);
+    if (!this.quests) this.quests = new Quests(this);
+    if (!this.boss) this.boss = new Boss(this);
     this.player = new Player(scene, this.input, S, this.profile); this.player.avatar.setTag(this.profile.name);
+    if (this.sessionChar) this.player.avatar.setCharacter(this.sessionChar);
     scene.add(this.camera);
 
     /* where do we start? saved position, server spawn, or the first city */
@@ -199,6 +209,7 @@ class Game {
     for (let i = 0; i < 8; i++) settle.update(cam, 0.016, 12);
     ui.loading(1, 'Ready'); await nap(150);
     ui.show(null); ui.hudVisible(true); this.spells.show(true); this.mode = 'playing'; this.input.enabled = true;
+    this.life.attach(this.w); this.combat.attach(this.w); this.quests.attach(this.w); this.boss.attach(this.w); this.combat.show(true);
     this.clock.getDelta();
     ui.elements(this.inv, null); ui.setCoins(this.inv.coins); this.applySettings();
     ui.toast(online ? 'Connected to ' + welcome.name + ' - ' + welcome.motd : 'Click the screen to look around. Press Esc for the menu.');
@@ -211,6 +222,10 @@ class Game {
     if (this.cave) { this.cave = null; }
     if (this.spells) { this.spells.detach(); this.spells.show(false); }
     if (this.dragons) this.dragons.detach();
+    if (this.life) this.life.detach();
+    if (this.quests) this.quests.detach();
+    if (this.boss) this.boss.detach();
+    if (this.combat) { this.combat.detach(); this.combat.show(false); }
     this.w = null; this.player = null; this.remote.clear(); this.npcNet.clear(); this.npcMeta.clear(); this.pending.clear(); this.ghost = null; this.craft = null; this.sense = null; this.online = false;
   }
 
@@ -220,6 +235,7 @@ class Game {
     this.leaveWorld();
     try {
       const welcome = await this.net.connect(url, { name: this.profile.name, color: parseInt(this.profile.color.slice(1), 16), hat: this.profile.hat | 0, character: this.profile.character || 'explorer' }, this.netHandlers());
+      if (welcome.character && welcome.character !== this.profile.character && /^(HUM|MON|ANI)_/.test(this.profile.character || '')) { this.ui.toast('That hero is taken on this server. You are ' + welcome.character); this.sessionChar = welcome.character; } else this.sessionChar = null;
       welcome.name = welcome.name || name; welcome.addr = url; try { Save.setKV('lastServer', new URL(url).host); } catch {}
       for (const p of welcome.players) this.addRemote(p);
       await this.enterWorld({ seed: welcome.seed, online: true, welcome });
@@ -278,6 +294,8 @@ class Game {
     }
     if (this.mode !== 'playing') return;
     if (e.code === 'F5') { e.preventDefault(); this.saveGame(true); return; }
+    if (e.code === 'KeyJ') { this.quests.toggleLog(); return; }
+    if (e.code === 'KeyE' && !this.craft && !this.dragons.mount && this.quests.talk()) return;
     if (e.code === K.use) this.interact();
     else if (e.code === K.craft) this.openPanel('craft');
     else if (e.code === K.inventory) this.openPanel('inventory');
@@ -389,7 +407,7 @@ class Game {
 
   /* ---------- crystals ---------- */
   gotCrystal(c) {
-    const n = c.tier ? 3 : 1; this.inv.crystals[c.type] += n; this.profile.stats.crystals += n;
+    const n = c.tier ? 3 : 1; this.inv.crystals[c.type] += n; this.profile.stats.crystals += n; this.quests.event('collect');
     this.ui.toast(`+${n} ${ELEMENTS[c.type].name} crystal${n > 1 ? 's' : ''}`); this.audio.play('crystal'); this.w.effects.burst(c.x, c.y + 1, c.z, ELEMENTS[c.type].color); this.w.crystals.remove(c.id);
     this.ui.elements(this.inv, this.craft && this.craft.el); this.saveInv();
   }
@@ -431,7 +449,7 @@ class Game {
     const { el, shape } = this.craft;
     if ((this.inv.crystals[el] || 0) < CRAFT_COST) { this.ui.toast(`Need ${CRAFT_COST} ${ELEMENTS[el].name} crystals`); this.cancelPlacing(); return; }
     if (this.cave) { this.ui.toast('Crafting only works outside caves'); return; }
-    this.inv.crystals[el] -= CRAFT_COST; this.profile.stats.crafted++;
+    this.inv.crystals[el] -= CRAFT_COST; this.profile.stats.crafted++; this.quests.event('craft');
     const rot = shape === 'Carve Cave Door' ? this.player.yaw : Math.random() * 6.28;
     let edit = null;
     if (shape === 'Raise Hill') edit = { x: a.x, z: a.z, r: 45, dh: 16 }; else if (shape === 'Raise Mountain') edit = { x: a.x, z: a.z, r: 110, dh: 60 };
@@ -466,7 +484,7 @@ class Game {
       if (!this.online) { if (this.mode === 'playing' || this.mode === 'panel') W.sim.step(dt, [{ x: this.player.pos.x, z: this.player.pos.z }]); }
       else W.state.clock += dt;
       this.updateVisuals(dt, ctx);
-      W.fx.update(dt); this.dragons.update(dt); if (this.mode === 'playing') this.spells.update(dt);
+      W.fx.update(dt); this.dragons.update(dt); if (this.mode === 'playing') { this.spells.update(dt); this.combat.update(dt); this.quests.update(dt); this.boss.update(dt); this.life.update(dt); }
       this.hudT -= dt; if (this.hudT <= 0) { this.hudT = 0.2; this.refreshHud(); }
       this.mapT -= dt; if (this.mapT <= 0 && this.mode === 'playing') { this.mapT = 0.2; this.drawMinimap(); }
       if (this.online) this.updateRemote(dt);
@@ -558,7 +576,7 @@ class Game {
         for (const id of v.npcIds) { const n = st.npcs.get(id); if (!n || n.hidden || Math.hypot(n.x - p.x, n.z - p.z) > 800) continue; list.push({ id: n.id, x: n.x, z: n.z, rot: n.rot, st: n.act ? (n.act.type === 'sleep' ? 3 : n.act.type === 'eat' ? 4 : n.act.type === 'talk' ? 5 : n.act.phase === 'go' || n.act.phase === 'return' ? 1 : 2) : 0, carry: !!n.carry, role: n.role, look: n.look, name: n.name }); }
       }
     }
-    W.npcs.update(this.cave ? [] : list, dt, cam);
+    W.npcs.update(this.cave ? [] : this.life.updateNpcs(list, dt, cam), dt, cam);
   }
   get frameN() { return this._fn || 0; } set frameN(v) { this._fn = v; }
 

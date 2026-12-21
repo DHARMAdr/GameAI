@@ -20,7 +20,8 @@ const KEYS = [
   [6.5, '#35527f', '#ffa66b', '#c79a80', '#ffb070', 1.1, 0.45],
   [9,   '#3d78c8', '#a9cdf0', '#b4cfe6', '#fff3dd', 2.6, 0.7],
   [13,  '#2f6fd0', '#9cc6ee', '#a9c9e8', '#ffffff', 3.1, 0.78],
-  [17,  '#3a6fb8', '#b9cde0', '#b8c8d8', '#ffe2b8', 2.4, 0.68],
+  [16,  '#3d72b6', '#f2c895', '#d9bf9c', '#ffd08a', 2.5, 0.66],   /* golden hour: warm light, long shadows */
+  [18,  '#4a3f7a', '#ff9a5c', '#d08c6c', '#ff9650', 1.6, 0.5],    /* sunset: violet sky, orange horizon */
   [19,  '#3a3f78', '#ff8a5a', '#b57a6a', '#ff8450', 1.0, 0.42],
   [20.5,'#10183a', '#3a2a50', '#1e2038', '#8a7cff', 0.0, 0.22],
   [24,  '#04061a', '#0b1230', '#0a1024', '#6f86ff', 0.0, 0.18],
@@ -41,7 +42,7 @@ export class Environment {
       fragmentShader: `varying vec3 vP; uniform vec3 top, hor, sunDir, sunC; uniform float sunAmt;
         void main(){ float h = clamp(vP.y, -0.1, 1.0); vec3 c = mix(hor, top, pow(max(h,0.0), 0.55));
           float s = max(dot(normalize(vP), normalize(sunDir)), 0.0);
-          c += sunC * (pow(s, 600.0) * 2.5 + pow(s, 8.0) * 0.28) * sunAmt;
+          c += sunC * (pow(s, 600.0) * 2.5 + pow(s, 8.0) * 0.28 + pow(s, 3.0) * 0.10) * sunAmt;
           gl_FragColor = vec4(c, 1.0); }`,
     });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), skyMat);
@@ -94,7 +95,7 @@ export class Environment {
     const si = lerp(a.si, b.si, t), ai = lerp(a.ai, b.ai, t);
     /* sun position: rises at 6, sets at 19 (angle in the sky) */
     const ang = ((hour - 6) / 13) * Math.PI;                       // 0..PI between 6h and 19h
-    const sx = Math.cos(ang), sy = Math.sin(ang);
+    const sx = Math.cos(ang), sy = Math.sin(ang) * 0.82;        // a lower sun = longer, moodier shadows
     const night = hour < 6 || hour > 19.5;
     const dir = night ? new THREE.Vector3(-Math.cos(((hour + 24 - 19.5) % 24 / 10.5) * Math.PI), Math.sin(((hour + 24 - 19.5) % 24 / 10.5) * Math.PI), -0.3) : new THREE.Vector3(sx * 0.9, Math.max(sy, 0.02), -0.35);
     dir.normalize();

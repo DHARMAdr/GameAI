@@ -174,8 +174,39 @@ export class Sim {
   }
 
   /* ---------------- single NPC thinking ---------------- */
+  /* ---------------- reactions: what villagers do when something bad happens ----------------
+     hurtNpc(): a spell, sword or fire hits a villager -> they shout, lose health, and either RUN AWAY (most people)
+                or FIGHT BACK / call for help (guards). If health reaches 0 they fall; they return after 2 minutes.
+     scareNpc(): a blast or monster nearby -> villagers run away from that spot for a few seconds.
+     updateReaction(): runs inside updateNpc and overrides the normal job while someone is afraid. */
+  hurtNpc(n, dmg, fx, fz) {
+    if (n.dead) return false;
+    n.hp = (n.hp ?? 40) - dmg; this.say(n, n.role === 'guard' ? ['Take that!', 'You will pay for this!', 'To arms!'] : ['Ouch!', 'Stop that!', 'Why?!', 'Help! Guards!', 'Aaah!']);
+    n.threat = { x: fx, z: fz }; n.fear = n.role === 'guard' ? 0 : 9; n.fight = n.role === 'guard' ? 12 : 0; n.act = null; this.releaseReservation(n);
+    if (n.hp <= 0) { n.dead = true; n.deadT = 120; n.fear = 0; n.fight = 0; return true; }
+    /* neighbours see it: nearby villagers get scared too, guards rush in */
+    const v = this.s.villageById.get(n.v);
+    if (v) for (const id of v.npcIds) { const o = this.s.npcs.get(id); if (!o || o === n || o.dead) continue; if (Math.hypot(o.x - n.x, o.z - n.z) < 40) { if (o.role === 'guard') { o.fight = 14; o.threat = { x: fx, z: fz }; o.act = null; this.say(o, ['Halt!', 'Protect the village!']); } else { o.fear = Math.max(o.fear || 0, 6); o.threat = { x: fx, z: fz }; o.act = null; this.say(o, ['Run!', 'Something is attacking!', 'Save yourselves!']); } } }
+    return false;
+  }
+  scareNpc(n, fx, fz, secs = 6) { if (n.dead) return; if (n.role === 'guard') { n.fight = secs; n.threat = { x: fx, z: fz }; return; } n.fear = Math.max(n.fear || 0, secs); n.threat = { x: fx, z: fz }; if (n.act) { n.act = null; this.releaseReservation(n); } if (!(n.sayT > 0)) this.say(n, ['Aaah!', 'What was that?!', 'Run!', 'Not my house!', 'Help!']); }
+  say(n, lines) { n.say = lines[Math.floor(Math.random() * lines.length)]; n.sayT = 3.2; }
+  updateReaction(n, dt) {
+    if (n.sayT > 0) n.sayT -= dt;
+    if (n.dead) { n.deadT -= dt; if (n.deadT <= 0) { n.dead = false; n.hp = 40; n.energy = 0.6; } return true; }
+    if (n.fear > 0 || n.fight > 0) {
+      const t = n.threat || { x: n.x, z: n.z }, dx = n.x - t.x, dz = n.z - t.z, d = Math.hypot(dx, dz) || 1, w = this.s.world;
+      const flee = n.fear > 0, sp = flee ? 5.4 : 4.6, sgn = flee ? 1 : -1;
+      if (flee || d > 3) { const nx = n.x + (dx / d) * sgn * sp * dt, nz = n.z + (dz / d) * sgn * sp * dt; if (this.walkable(nx, nz)) { n.x = nx; n.z = nz; n.y = w.height(nx, nz); } }
+      n.rot = Math.atan2(dx * sgn, dz * sgn); n.react = flee ? 'flee' : 'fight';
+      if (flee) n.fear -= dt; else n.fight -= dt;
+      return true;
+    }
+    n.react = null; return false;
+  }
   updateNpc(n, v, dt) {
     const s = this.s;
+    if (this.updateReaction(n, dt)) return;
     n.energy = Math.max(0, n.energy - dt / (DAY_LENGTH_SEC * 0.8));
     n.hunger = Math.min(1, n.hunger + dt / (DAY_LENGTH_SEC * 0.45));
     n.think -= dt;
