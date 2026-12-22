@@ -176,14 +176,22 @@ export class Life {
     if (this.g.boss && this.g.boss.hit(x + fx * reach * 0.6, z + fz * reach * 0.6, reach * 0.6, dmg)) { this.g.audio.play('hit'); hits++; }
     const inCone = (ex, ez, r) => { const dx = ex - x, dz = ez - z, d = Math.hypot(dx, dz); if (d > reach + r) return false; return d < 1.2 || (dx * fx + dz * fz) / d > Math.cos(arc); };
     for (const e of this.wild) if (e.hp > 0 && e.c && inCone(e.x, e.z, e.e.h * 0.3)) { this.damageWild(e, dmg, x, z); hits++; }
-    if (!this.g.online) for (const a of this.actors.values()) { const n = this.g.w.state.npcs.get(a.id); if (n && !n.dead && inCone(n.x, n.z, 0.4)) { this.g.w.sim.hurtNpc(n, dmg, x, z); a.c.hit(); this.g.audio.play('hit'); hits++; } }
+    for (const a of this.actors.values()) {                                              // villagers: offline we hurt them directly; online the SERVER does
+      const n = this.g.w.state.npcs.get(a.id), o = this.g.online ? this.g.npcNet.get(a.id) : n; if (!n || !o || n.dead || !inCone(o.x, o.z, 0.4)) continue;
+      if (this.g.online) this.g.net.send({ t: 'hit', id: a.id, dmg }); else this.g.w.sim.hurtNpc(n, dmg, x, z);
+      a.c.hit(); this.g.audio.play('hit'); hits++;
+    }
     return hits;
   }
   /* area damage (spells, fire breath, explosions) */
   blast(x, z, r, dmg) {
     if (this.g.boss) this.g.boss.hit(x, z, r, dmg);
     for (const e of this.wild) if (e.hp > 0 && e.c && Math.hypot(e.x - x, e.z - z) < r + e.e.h * 0.4) this.damageWild(e, dmg, x, z);
-    if (this.g.online) return;
+    if (this.g.online) {                                                                  // ask the server to hurt villagers inside the blast (max 12 per blast)
+      let sent = 0; for (const o of this.g.npcNet.values()) { if (sent >= 12) break; const n = this.g.w.state.npcs.get(o.id); if (n && !n.dead && Math.hypot(o.x - x, o.z - z) < r) { this.g.net.send({ t: 'hit', id: o.id, dmg }); sent++; } }
+      for (const e of this.wild) if (e.kind === 'animal' && e.hp > 0 && Math.hypot(e.x - x, e.z - z) < r * 3) { e.fear = 5; e.fx = x; e.fz = z; }
+      return;
+    }
     const sim = this.g.w.sim, st = this.g.w.state;
     for (const v of st.villages) { if (Math.hypot(v.x - x, v.z - z) > v.radius + r + 30) continue; for (const id of v.npcIds) { const n = st.npcs.get(id); if (!n || n.dead) continue; const d = Math.hypot(n.x - x, n.z - z); if (d < r) { sim.hurtNpc(n, dmg, x, z); const a = this.actors.get(id); if (a) a.c.hit(); } else if (d < r * 3) sim.scareNpc(n, x, z); } }
     for (const e of this.wild) if (e.kind === 'animal' && e.hp > 0 && Math.hypot(e.x - x, e.z - z) < r * 3) { e.fear = 5; e.fx = x; e.fz = z; }

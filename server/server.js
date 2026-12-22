@@ -149,7 +149,7 @@ wss.on('connection', (ws) => {
   });
   ws.on('error', () => {});
 });
-setInterval(() => { for (const c of clients.values()) { if (c.msgs > 120) c.ws.close(); c.msgs = 0; } }, 1000);
+setInterval(() => { for (const c of clients.values()) { if (c.msgs > 120) c.ws.close(); c.msgs = 0; c.hitN = 0; } }, 1000);
 
 function handle(me, m) {
   switch (m.t) {
@@ -173,6 +173,15 @@ function handle(me, m) {
     case 'chat': {
       const text = String(m.text || '').slice(0, 200);
       if (text) broadcast({ t: 'chat', from: me.name, text });
+      break;
+    }
+    /* a player's sword/spell hit a villager: the SERVER decides what happens (so everyone sees the same thing).
+       Checks: the villager exists, is close to that player, damage is small, and no more than 20 hits a second. */
+    case 'hit': {
+      const n = state.npcs.get(String(m.id) === m.id ? m.id : +m.id), dmg = Math.min(60, +m.dmg || 0);
+      if (!n || n.dead || !(dmg > 0) || Math.hypot(n.x - me.x, n.z - me.z) > 60) break;
+      me.hitN = (me.hitN || 0) + 1; if (me.hitN > 20) break;
+      sim.hurtNpc(n, dmg, me.x, me.z); if (n.dead) broadcast({ t: 'chat', from: 'Village', text: `${n.name || 'A villager'} was slain by ${me.name}` });
       break;
     }
     case 'ping': send(me, { t: 'pong', ts: m.ts }); break;
@@ -219,7 +228,7 @@ function sendSnapshot(c) {
       if (!n || n.hidden) continue;
       if (Math.hypot(n.x - c.x, n.z - c.z) > 1100) continue;
       const st = n.act ? (n.act.type === 'sleep' ? 3 : n.act.type === 'eat' ? 4 : n.act.type === 'talk' ? 5 : n.act.phase === 'go' || n.act.phase === 'return' ? 1 : 2) : 0;
-      npcs.push([n.id, +n.x.toFixed(1), +n.z.toFixed(1), +n.rot.toFixed(2), st, n.carry ? 1 : 0]);
+      npcs.push([n.id, +n.x.toFixed(1), +n.z.toFixed(1), +n.rot.toFixed(2), st, n.carry ? 1 : 0, (n.dead ? 1 : 0) | (n.fear > 0 ? 2 : 0) | (n.fight > 0 ? 4 : 0), n.sayT > 0 ? n.say : 0]);
       if (!c.known.has(n.id)) { c.known.add(n.id); meta.push([n.id, n.name, n.role, n.look, n.v]); }
     }
   }

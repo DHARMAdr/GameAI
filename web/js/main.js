@@ -46,6 +46,7 @@ import { Life } from './life.js';
 import { Combat } from './combat.js';
 import { Quests } from './quests.js';
 import { Boss } from './boss.js';
+import { LANDMARKS } from '../shared/themes.js';
 import { TouchControls, isTouch } from './touch.js';
 import { Net, pingServer } from './net.js';
 import { UI } from './ui.js';
@@ -249,7 +250,7 @@ class Game {
   netHandlers() {
     const g = () => this.w;
     return {
-      snap: (m) => { if (!g()) return; this.w.state.clock = m.clock; for (const p of m.players) { const r = this.remote.get(p[0]); if (r) { r.tx = p[1]; r.ty = p[2]; r.tz = p[3]; r.tr = p[4]; r.cave = p[6]; } } for (const mt of m.meta) this.npcMeta.set(mt[0], { name: mt[1], role: mt[2], look: mt[3], v: mt[4] }); const seen = new Set(); for (const n of m.npcs) { seen.add(n[0]); let o = this.npcNet.get(n[0]); if (!o) { o = { id: n[0], x: n[1], z: n[2], rot: n[3] }; this.npcNet.set(n[0], o); } o.tx = n[1]; o.tz = n[2]; o.trot = n[3]; o.st = n[4]; o.carry = n[5]; } for (const id of [...this.npcNet.keys()]) if (!seen.has(id)) this.npcNet.delete(id); },
+      snap: (m) => { if (!g()) return; this.w.state.clock = m.clock; for (const p of m.players) { const r = this.remote.get(p[0]); if (r) { r.tx = p[1]; r.ty = p[2]; r.tz = p[3]; r.tr = p[4]; r.cave = p[6]; } } for (const mt of m.meta) this.npcMeta.set(mt[0], { name: mt[1], role: mt[2], look: mt[3], v: mt[4] }); const seen = new Set(); for (const n of m.npcs) { seen.add(n[0]); let o = this.npcNet.get(n[0]); if (!o) { o = { id: n[0], x: n[1], z: n[2], rot: n[3] }; this.npcNet.set(n[0], o); } o.tx = n[1]; o.tz = n[2]; o.trot = n[3]; o.st = n[4]; o.carry = n[5]; const sn = this.w.state.npcs.get(n[0]); if (sn) { sn.dead = !!(n[6] & 1); sn.fear = n[6] & 2 ? 1 : 0; sn.fight = n[6] & 4 ? 1 : 0; sn.react = sn.fear ? 'flee' : sn.fight ? 'fight' : null; sn.say = n[7] || null; sn.sayT = n[7] ? 1 : 0; } } for (const id of [...this.npcNet.keys()]) if (!seen.has(id)) this.npcNet.delete(id); },
       join: (m) => { this.addRemote(m); this.ui.toast(m.name + ' joined'); },
       leave: (m) => { const r = this.remote.get(m.id); if (r) { this.w.scene.remove(r.av.group); this.remote.delete(m.id); this.ui.toast(r.name + ' left'); } },
       crystal: (m) => { if (!g()) return; this.w.state.collectCrystal(m.id); this.w.crystals.remove(m.id); },
@@ -336,6 +337,19 @@ class Game {
   }
 
   /* ============================== interaction ============================== */
+  /* Famous landmarks: when you walk within 70 m of one for the first time you "discover" it: a banner and +20 coins.
+     Discovered landmarks are saved in the profile (profile.landmarks). IMPROVE: show them on the map, add a collection screen. */
+  landmarkTick(dt) {
+    this.lmT = (this.lmT || 0) - dt; if (this.lmT > 0 || this.cave) return; this.lmT = 1;
+    const p = this.player.pos, found = (this.profile.landmarks = this.profile.landmarks || []);
+    for (const v of this.w.state.villages) {
+      if (Math.hypot(v.x - p.x, v.z - p.z) > v.radius + 120) continue;
+      for (const b of v.buildings) if (b.type === 'landmark' && Math.hypot(b.x - p.x, b.z - p.z) < 70 && !found.includes(b.id)) {
+        found.push(b.id); const L = LANDMARKS[b.lm]; this.inv.coins += 20; this.ui.setCoins(this.inv.coins);
+        this.ui.toast(`Landmark discovered: ${L.name} (${v.name})  +20 coins`); this.audio.play('grow');
+      }
+    }
+  }
   interact() {
     if (this.dragons.mount) return this.dragons.land();
     if (this.nearDragon) return this.dragons.start(this.nearDragon);
@@ -484,7 +498,7 @@ class Game {
       if (!this.online) { if (this.mode === 'playing' || this.mode === 'panel') W.sim.step(dt, [{ x: this.player.pos.x, z: this.player.pos.z }]); }
       else W.state.clock += dt;
       this.updateVisuals(dt, ctx);
-      W.fx.update(dt); this.dragons.update(dt); if (this.mode === 'playing') { this.spells.update(dt); this.combat.update(dt); this.quests.update(dt); this.boss.update(dt); this.life.update(dt); }
+      W.fx.update(dt); this.dragons.update(dt); if (this.mode === 'playing') { this.spells.update(dt); this.combat.update(dt); this.quests.update(dt); this.boss.update(dt); this.life.update(dt); this.landmarkTick(dt); }
       this.hudT -= dt; if (this.hudT <= 0) { this.hudT = 0.2; this.refreshHud(); }
       this.mapT -= dt; if (this.mapT <= 0 && this.mode === 'playing') { this.mapT = 0.2; this.drawMinimap(); }
       if (this.online) this.updateRemote(dt);

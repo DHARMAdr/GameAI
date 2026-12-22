@@ -48,3 +48,7 @@ We merge A into the game, and reuse the *looks and ideas* of B as themed distric
 ## Added in v0.4.0
 Done: 3D-PACK heroes/NPCs/wildlife, reaction AI, combat, quests, Ruin Warden boss, golden-hour lighting.
 Next: touch buttons (block/roll/talk), server-side combat, boss enrage + sound, famous buildings and themed towns, flying-character form, character option in Settings, Blender realism pass, license check for 3D-PACK.
+
+## Added in v0.5.0
+Done: Blender realism pass, server-side combat, themed towns, 10 landmarks, touch combat buttons, boss enrage.
+Next: underwater + hex-map themes, OSM import (needs your upload), Settings character option, flying form, themed NPC clothes/shops, lava dungeon + sun rays, reflection map so metal trims shine, apply the unslop skill to the menus, real-GPU performance tuning, license check for 3D-PACK.

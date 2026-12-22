@@ -26,6 +26,7 @@
  */
 
 import { makeRng, clamp } from './util.js';
+import { landmarkFor, LANDMARKS } from './themes.js';
 
 export const FLOOR_H = 3.3;
 
@@ -47,6 +48,7 @@ const SIZES = {
   tent:      [7, 6, 1, 1],
   ruinwall:  [10, 2, 1, 2],
   column:    [1.6, 1.6, 1, 2],
+  landmark:  [10, 10, 1, 1],      // famous building; real size comes from LANDMARKS[opts.lm].foot
 };
 
 /* 2D oriented-box overlap test (SAT). 'pad' adds a safety gap in metres. */
@@ -90,6 +92,7 @@ export function makeBuilding(id, type, x, z, rot, rng, opts = {}) {
     roof: opts.roof || (rng() < 0.2 ? 'hip' : 'gable'),
     shop: !!opts.shop,
     progress: opts.progress != null ? opts.progress : 1,
+    lm: opts.lm || null,
   };
 }
 
@@ -141,6 +144,15 @@ export function layoutSettlement(world, s) {
   const spokes = city ? 7 : 4;
   const baseA = rng() * Math.PI * 2;
   const startR = city ? 34 : 20;
+  /* --- famous landmark: stands in the gap between two streets, just outside the plaza --- */
+  const lmKey = landmarkFor(world, s);
+  if (lmKey) {
+    const foot = LANDMARKS[lmKey].foot, gapA = baseA + Math.PI / spokes;
+    for (const extra of [0, 14, 30]) {
+      const rr = startR + foot * 0.72 + 8 + extra;
+      if (add('landmark', s.x + Math.cos(gapA) * rr, s.z + Math.sin(gapA) * rr, faceTo(-Math.cos(gapA), -Math.sin(gapA)), { w: foot, d: foot, lm: lmKey, floors: 1 })) break;
+    }
+  }
   for (let k = 0; k < spokes; k++) {
     const a = baseA + (k / spokes) * Math.PI * 2 + (rng() - 0.5) * 0.25;
     const ux = Math.cos(a), uz = Math.sin(a), nx = -uz, nz = ux;

@@ -21,6 +21,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRng, hashString, clamp } from '../shared/util.js';
 import { FLOOR_H } from '../shared/layout.js';
+import { themeFor, THEMES } from '../shared/themes.js';
+import { buildLandmark } from './landmarks.js';
 
 const TINTS = [[1, 1, 1], [0.92, 0.9, 0.88], [1.08, 1.0, 0.95], [0.86, 0.9, 0.96], [1.0, 0.93, 0.86], [0.95, 1.0, 0.92]];
 const AWN = [[0.75, 0.15, 0.15], [0.15, 0.35, 0.65], [0.2, 0.55, 0.3], [0.85, 0.65, 0.15]];
@@ -60,6 +62,7 @@ function hipGeo(w, d, h, o = 0.5) {
   uvScale(g, 3, 1); return g;
 }
 function cylGeo(rt, rb, h, seg = 12) { const g = new THREE.CylinderGeometry(rt, rb, h, seg); g.translate(0, h / 2, 0); uvScale(g, 3, h / 4); return g; }
+function sphereGeo(r, ws = 12, hs = 8) { const g = new THREE.SphereGeometry(r, ws, hs, 0, Math.PI * 2, 0, Math.PI / 2); uvScale(g, 3, 2); return g; }   // upper half only
 function coneGeo(r, h, seg = 8) { const g = new THREE.ConeGeometry(r, h, seg); g.translate(0, h / 2, 0); uvScale(g, 2, 2); return g; }
 
 class Batcher {
@@ -106,6 +109,8 @@ export class SettlementRenderer {
       roofRed: std(tex.roofRed, { side: THREE.DoubleSide }), roofSlate: std(tex.roofSlate, { side: THREE.DoubleSide }),
       wood: std(tex.wood), brickDark: std(tex.brickDark), stone: std(tex.stone), cloth: std(tex.plaster, { side: THREE.DoubleSide }),
       window: new THREE.MeshStandardMaterial({ color: 0x20303f, emissive: 0xffc060, emissiveIntensity: 0, roughness: 0.3, metalness: 0.2, vertexColors: true }),
+      gold: std(null, { color: 0xd9b44a, roughness: 0.35, metalness: 0.25 }), copper: std(null, { color: 0x4aa38a, roughness: 0.5 }),
+      neon: new THREE.MeshBasicMaterial({ vertexColors: true }),
       lamp: new THREE.MeshStandardMaterial({ color: 0xffe6a0, emissive: 0xffc060, emissiveIntensity: 0, vertexColors: true }),
       road: std(tex.cobble, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       plaza: std(tex.cobble, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
@@ -119,7 +124,9 @@ export class SettlementRenderer {
     const rng = makeRng(hashString(b.id));
     const tint = TINTS[Math.floor(rng() * TINTS.length)];
     const bm = new THREE.Matrix4().makeTranslation(b.x, ground, b.z).multiply(new THREE.Matrix4().makeRotationY(b.rot));
+    const th = b.type === 'landmark' ? null : THEMES[this.curTheme || 'victorian'];      // town theme tints walls and roofs (landmarks keep their own colours)
     const part = (key, geo, lx = 0, ly = 0, lz = 0, t = tint, ry = 0, rx = 0) => {
+      if (th && th !== THEMES.victorian && t === tint) { const m = key.startsWith('wall') || key === 'brickDark' ? th.wall : key.startsWith('roof') ? th.roof : null; if (m) t = [tint[0] * m[0], tint[1] * m[1], tint[2] * m[2]]; }
       if (ry) geo.rotateY(ry); if (rx) geo.rotateX(rx);
       geo.translate(lx, ly, lz); geo.applyMatrix4(bm); B.add(key, geo, t);
     };
@@ -130,6 +137,8 @@ export class SettlementRenderer {
     const fullH = b.floors * FLOOR_H, H = Math.max(0.6, fullH * wallFrac);
     const roofKey = b.mat % 2 === 0 ? 'roofRed' : 'roofSlate';
     const t = b.type;
+
+    if (t === 'landmark') { buildLandmark(part, b, { box: boxGeo, cyl: cylGeo, cone: coneGeo, sphere: sphereGeo }); return; }
 
     /* --- types without a normal house body --- */
     if (t === 'well') {
@@ -219,6 +228,11 @@ export class SettlementRenderer {
       if (t === 'tavern') { part('wood', boxGeo(0.12, 0.12, 1.4), w * 0.3, 3.3, d / 2 + 0.7); part('wood', boxGeo(0.9, 0.7, 0.1), w * 0.3, 2.45, d / 2 + 1.35, [0.85, 0.65, 0.4]); }
     }
     if (done || wallFrac >= 1) { this.windows(B, part, b, H, wallFrac, done); this.door(part, b, t === 'barn' ? 3.2 : 2.2); }
+    /* theme decorations: Eastern towns get a wide eave plate under the roof, Neon towns glowing edge strips */
+    if (done && ['house', 'rowhouse', 'shop', 'tavern', 'farmhouse', 'warehouse'].includes(t)) {
+      if (this.curTheme === 'asian') part('wood', boxGeo(w + 1.6, 0.35, d + 1.6), 0, fullH - 0.1, 0, [0.55, 0.14, 0.12]);
+      if (this.curTheme === 'neon') { const c = [[0.1, 1.6, 2], [2, 0.2, 1.6], [0.2, 2, 0.8]][Math.floor(rng() * 3)]; for (const sd of [-1, 1]) part('neon', boxGeo(w + 0.3, 0.22, 0.22), 0, fullH - 0.4, sd * (d / 2 + 0.12), c); part('neon', boxGeo(0.22, fullH * 0.8, 0.22), w / 2 + 0.12, 0.4, d / 2 + 0.12, c); }
+    }
     this.scaffold(B, part, w, d, fullH, wallFrac, done);
   }
 
@@ -298,6 +312,7 @@ export class SettlementRenderer {
     const B = new Batcher();
     const g = new THREE.Group();
     const w = this.state.world;
+    this.curTheme = themeFor(w, v);
     for (const b of v.buildings) this.addBuilding(B, b, w.height(b.x, b.z));
     this.addRoads(B, v);
     B.build(this.mats, g);
