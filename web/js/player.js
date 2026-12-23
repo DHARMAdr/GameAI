@@ -16,7 +16,8 @@
  *   ledge grabbing, footstep sounds that depend on the ground type, stamina.
  */
 import * as THREE from 'three';
-import { loadCreature, isPackId } from './creatures.js';
+import { loadCreature, isPackId, Catalog } from './creatures.js';
+import { deriveAbilities, DEFAULT_ABILITIES } from './abilities.js';
 import { clamp, lerp } from '../shared/util.js';
 import { CAVE_Y, WORLD_SIZE } from '../shared/constants.js';
 import { CAVE_R } from './cave.js';
@@ -180,6 +181,7 @@ export class Avatar {
 export class Player {
   constructor(scene, input, settings, profile) {
     this.input = input; this.settings = settings;
+    this.abil = DEFAULT_ABILITIES; this.flyOn = false; this.lastSpaceT = -9; this._abilId = null;   // hero abilities (see abilities.js)
     this.avatar = new Avatar(parseInt((profile.color || '#c0392b').slice(1), 16), profile.hat | 0, profile.character || 'explorer');
     scene.add(this.avatar.group);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.vy = 0;
@@ -212,13 +214,26 @@ export class Player {
     const wl2 = Math.hypot(wx, wz); if (wl2 > 1) { wx /= wl2; wz /= wl2; }
     const run = inp.down(S.keys.run) || inp.down('ShiftRight');
 
+    /* ---- hero abilities: re-derive only when the hero changes ---- */
+    const hid = this.avatar.packId || null;
+    if (hid !== this._abilId) { this._abilId = hid; this.abil = deriveAbilities(hid ? Catalog.byId.get(hid) : null); if (!this.abil.fly) this.flyOn = false; }
+    const A = this.abil, now = performance.now() / 1000;
+    if (A.fly && !ctx.cave) {
+      /* Z toggles flight; double-tapping Space in the air does too */
+      if (inp.hit(S.keys.fly || 'KeyZ')) this.flyOn = !this.flyOn;
+      if (inp.hit(S.keys.jump)) { if (!this.onGround && now - this.lastSpaceT < 0.3) this.flyOn = !this.flyOn; this.lastSpaceT = now; }
+      if (this.flyOn && this.onGround) { this.vy = 4; this.onGround = false; }       // take off with a little hop
+    } else this.flyOn = false;
+
     /* ---- swim state ---- */
     const depth = wl !== null ? wl - g0 : 0;
     this.swimming = wl !== null && depth > 1.25 && p.y < wl - 0.55;
     const wading = wl !== null && depth > 0.3 && !this.swimming;
     let maxSp = run ? 11.5 : 5.8;
     if (wading) maxSp *= 0.7;
-    if (this.swimming) maxSp = run ? 6.2 : 3.8;
+    if (this.swimming) maxSp = (run ? 6.2 : 3.8) * A.swim;
+    else maxSp *= A.speed;
+    if (this.flyOn) { this.swimming = false; maxSp = run ? 30 : 15; }                // wings: fast and free
 
     /* ---- horizontal velocity ---- */
     const k = 1 - Math.exp(-(this.onGround ? 13 : 3.2) * dt);
@@ -228,7 +243,11 @@ export class Player {
     this.jumpCd -= dt; this.coyote -= dt;
     if (this.onGround) this.coyote = 0.12;
     const wantJump = inp.down(S.keys.jump);
-    if (this.swimming) {
+    if (this.flyOn) {
+      /* flying: Space = up, C / Ctrl = down, otherwise hover. No gravity. */
+      let target = 0; if (wantJump) target = run ? 16 : 10; else if (inp.down(S.keys.dive) || inp.down('KeyC')) target = run ? -16 : -10;
+      this.vy = lerp(this.vy, target, 1 - Math.exp(-4 * dt)); this.onGround = false;
+    } else if (this.swimming) {
       const surface = wl - 1.05;
       let target = clamp((surface - p.y) * 2.2, -2.5, 2.5);
       if (wantJump) target = 3.6; else if (inp.down(S.keys.dive) || inp.down('KeyC')) target = -3.8;
@@ -236,11 +255,12 @@ export class Player {
       this.vy = lerp(this.vy, target, 1 - Math.exp(-6 * dt));
       this.onGround = false;
     } else {
-      if (wantJump && this.coyote > 0 && this.jumpCd <= 0) { this.vy = 8.6; this.jumpCd = 0.25; this.coyote = 0; this.onGround = false; this.events.push('jump'); }
+      if (wantJump && this.coyote > 0 && this.jumpCd <= 0) { this.vy = 8.6 * Math.sqrt(A.jump); this.jumpCd = 0.25; this.coyote = 0; this.onGround = false; this.events.push('jump'); }
       this.vy -= 24 * dt;
       const wind = ctx.wind ? ctx.wind(p.x, p.y, p.z) : 0;
       if (wind > 0) { this.vy = Math.min(this.vy + (wind + 24) * dt, 13); this.onGround = false; }
     }
+    if (A.glide && !this.flyOn && !this.onGround && wantJump && this.vy < -3) this.vy = -3;   // glide: hold Space to fall slowly
     this.vy = clamp(this.vy, -45, 30);
 
     /* ---- horizontal move with slope limit, sliding along the blocked axis ---- */
@@ -268,7 +288,8 @@ export class Player {
 
     /* ---- ground contact ---- */
     const g = ground(p.x, p.z);
-    if (p.y <= g + 0.02 && this.vy <= 0 && !this.swimming) { p.y = g; this.vy = 0; if (!this.onGround) this.events.push('land'); this.onGround = true; }
+    if (this.flyOn && p.y <= g + 0.02 && this.vy <= 0) { if (this.vy < -1) { this.flyOn = false; } else { p.y = g + 0.02; this.vy = 0; } }   // flying low: a firm descent lands you
+    if (p.y <= g + 0.02 && this.vy <= 0 && !this.swimming && !this.flyOn) { p.y = g; this.vy = 0; if (!this.onGround) this.events.push('land'); this.onGround = true; }
     else if (!this.swimming && this.onGround && p.y - g < 0.45 && this.vy <= 0) { p.y = g; }           // stick to slopes when walking downhill
     else if (!this.swimming) this.onGround = false;
     if (p.y < g) p.y = g;                                                    // never below the surface

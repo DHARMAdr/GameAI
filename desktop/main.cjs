@@ -28,8 +28,12 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 760, minWidth: 900, minHeight: 560,
     frame: false, backgroundColor: '#05080f', show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, devTools: !app.isPackaged },
   });
+  /* SECURITY: the page may never open new windows or navigate away from our own app:// address. */
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://game/')) e.preventDefault(); });
+  win.webContents.session.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'pointerLock' || perm === 'fullscreen' ? true : false));
   win.once('ready-to-show', () => win.show());
   win.loadURL('app://game/index.html');
   win.on('closed', () => { win = null; });
@@ -40,7 +44,7 @@ app.whenReady().then(() => {
     const u = new URL(req.url);
     let p = path.normalize(decodeURIComponent(u.pathname)).replace(/^([/\\])+/, '');
     const file = path.join(WEB, p || 'index.html');
-    if (!file.startsWith(WEB)) return new Response('Forbidden', { status: 403 });       // stop ../ tricks
+    if (!(file + path.sep).startsWith(WEB + path.sep)) return new Response('Forbidden', { status: 403 });       // stop ../ tricks
     return net.fetch(pathToFileURL(file).toString());
   });
   createWindow();

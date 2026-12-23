@@ -165,14 +165,16 @@ export class UI {
     const select = (label, key, opts, onSet) => { const i = h('select', {}, ...opts.map(([v, t]) => h('option', { value: v }, t))); i.value = String(S[key]); i.onchange = () => { S[key] = isNaN(+i.value) ? i.value : +i.value; if (onSet) onSet(S[key]); this.cb.settingsChanged(true); }; box.append(h('label', {}, label, i)); };
     sec('Graphics');
     select('Quality preset', 'quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], (q) => { Object.assign(S, Save.QUALITY[q]); this.buildSettings(); });
+    select('Visual effects (bloom, light shafts, AO, reflections)', 'gfxTier', [['auto', 'Auto (adapts to your PC)'], [0, '0 - Off (weakest PCs)'], [1, '1 - Glow'], [2, '2 - Glow + light shafts'], [3, '3 - Everything (RTX)']]);
+    slider('Detail distance (fractal trees)', 'detailDist', 40, 300, 10, (v) => v + ' m');
     select('Frame rate limit', 'fpsCap', [[30, '30 FPS (smooth & cool)'], [60, '60 FPS'], [0, 'Unlimited']]);
     slider('Field of view', 'fov', 50, 100, 1, (v) => v + '°');
     slider('Resolution scale', 'pixelRatio', 0.5, 2, 0.05, (v) => Math.round(v * 100) + '%');
     slider('Plant density', 'vegDensity', 0.2, 1.5, 0.1, (v) => Math.round(v * 100) + '%');
     toggle('Shadows', 'shadows'); toggle('Show FPS', 'showFps');
-    sec('Audio'); slider('Master volume', 'master', 0, 1, 0.05, (v) => Math.round(v * 100) + '%'); slider('Effects volume', 'sfx', 0, 1, 0.05, (v) => Math.round(v * 100) + '%');
+    sec('Audio'); slider('Master volume', 'master', 0, 1, 0.05, (v) => Math.round(v * 100) + '%'); slider('Effects volume', 'sfx', 0, 1, 0.05, (v) => Math.round(v * 100) + '%'); slider('Music volume', 'music', 0, 1, 0.05, (v) => Math.round(v * 100) + '%');
     sec('Controls'); slider('Mouse sensitivity', 'sensitivity', 0.2, 3, 0.1, (v) => v.toFixed(1)); toggle('Invert mouse Y', 'invertY');
-    const names = { forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right', jump: 'Jump / swim up', run: 'Run', dive: 'Dive', use: 'Use / interact', craft: 'Craft menu', sense: 'Crystal sense', inventory: 'Inventory', map: 'World map', chat: 'Chat', unstuck: 'Unstuck', view: 'First/third person' };
+    const names = { forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right', jump: 'Jump / swim up', run: 'Run', dive: 'Dive', use: 'Use / interact', craft: 'Craft menu', sense: 'Crystal sense', power: 'Hero power', fly: 'Fly on/off (winged heroes)', inventory: 'Inventory', map: 'World map', chat: 'Chat', unstuck: 'Unstuck', view: 'First/third person' };
     const grid = h('div', { class: 'stats' });
     for (const [a, label] of Object.entries(names)) { const b = h('button', {}, keyName(S.keys[a])); b.onclick = () => { if (this.rebinding) this.rebinding.btn.classList.remove('sel'); this.rebinding = { action: a, btn: b }; b.textContent = 'press a key…'; b.classList.add('sel'); }; grid.append(h('div', {}, label), b); }
     box.append(grid, h('p', { class: 'dim small' }, 'Arrow keys always move too. Press Esc while rebinding to keep the old key.'));

@@ -1,0 +1,139 @@
+{
+ "sounds": {
+  "coin": {
+   "files": [
+    "coin0.ogg"
+   ],
+   "gain": 0.8
+  },
+  "crystal": {
+   "files": [
+    "crystal0.ogg",
+    "crystal1.ogg"
+   ],
+   "gain": 0.9
+  },
+  "craft": {
+   "files": [
+    "craft0.ogg"
+   ],
+   "gain": 0.8
+  },
+  "place": {
+   "files": [
+    "place0.ogg"
+   ],
+   "gain": 0.8
+  },
+  "land": {
+   "files": [
+    "land0.ogg"
+   ],
+   "gain": 0.8
+  },
+  "click": {
+   "files": [
+    "click0.ogg"
+   ],
+   "gain": 0.7
+  },
+  "hit": {
+   "files": [
+    "hit0.ogg",
+    "hit1.ogg"
+   ],
+   "gain": 0.9
+  },
+  "hurt": {
+   "files": [
+    "hurt0.ogg"
+   ],
+   "gain": 0.9
+  },
+  "step": {
+   "files": [
+    "step0.ogg"
+   ],
+   "gain": 0.6
+  },
+  "boom": {
+   "files": [
+    "boom0.ogg",
+    "boom1.ogg"
+   ],
+   "gain": 1
+  },
+  "thunder": {
+   "files": [
+    "thunder0.ogg"
+   ],
+   "gain": 1
+  },
+  "whoosh": {
+   "files": [
+    "whoosh0.ogg",
+    "whoosh1.ogg"
+   ],
+   "gain": 0.8
+  },
+  "frost": {
+   "files": [
+    "frost0.ogg"
+   ],
+   "gain": 0.9
+  },
+  "grow": {
+   "files": [
+    "grow0.ogg"
+   ],
+   "gain": 0.9
+  },
+  "blackhole": {
+   "files": [
+    "blackhole0.ogg"
+   ],
+   "gain": 1
+  },
+  "crumble": {
+   "files": [
+    "crumble0.ogg",
+    "crumble1.ogg"
+   ],
+   "gain": 0.9
+  },
+  "fall": {
+   "files": [
+    "fall0.ogg"
+   ],
+   "gain": 0.8
+  },
+  "roar": {
+   "files": [
+    "roar0.ogg",
+    "roar1.ogg"
+   ],
+   "gain": 1
+  },
+  "boss": {
+   "files": [
+    "boss0.ogg"
+   ],
+   "gain": 0.9
+  },
+  "levelup": {
+   "files": [
+    "levelup0.ogg"
+   ],
+   "gain": 0.9
+  },
+  "dash": {
+   "files": [
+    "dash0.ogg"
+   ],
+   "gain": 0.8
+  }
+ },
+ "music": {
+  "battle": "battle.mp3"
+ }
+}

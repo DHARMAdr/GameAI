@@ -41,6 +41,15 @@ Repo: https://github.com/DHARMAdr/GameAI (working branch `crystal-realms-v0.1`).
 - Touch buttons (roll, talk, block, quests), boss enrage, `tools/make-guide.js`.
 - NOTE: layout changed (landmarks take space), so building ids in OLD saved worlds may differ; start a new world.
 
+## 3c. What v0.6.0 added (latest)
+- **Spells**: mana removed. Every crystal gives 10 charges of its element (`spells.js`, stored in `inv.charges`). Radial wheel (`radial.js`): hold middle mouse or press G; number keys 1-8 still work. New 8th spell Tidal Burst.
+- **Hero abilities** (`abilities.js`, `player.js`): derived from each hero's catalog entry (movement string, family, name keywords). Winged heroes (dragons etc.) fly: Z or double-tap Space, Space up, C down. Gliders hold Space. Swimmers x1.8 in water. Speed/jump multipliers. **X = hero power** with cooldown (element spell, roar, laser, sting or dash). HUD badge bottom-left.
+- **Landscape**: fractal trees, alpha leaf cards, procedural bark/moss, cliff cracks, soft PCF shadows, bloom/light shafts/GTAO tiers, flowing lakes with foam and reflection, GPU mist, CC0 photo detail textures. See docs/GRAPHICS.md (with honest limits).
+- **Audio**: 21 real CC0 sounds + battle music in `web/assets/audio` (built by `tools/make-audio.js`), synthesized sounds remain as fallback. Music slider in Settings.
+- **Legal/security**: LICENSE, TERMS, PRIVACY, SECURITY, THIRD_PARTY_NOTICES (also in `web/legal`, shown in the in-app Legal window + first-run banner). Server: CSP/headers, per-IP limit, optional password, name cleaning, hello timeout, safe paths. Electron: sandbox, navigation lock. Client JS can NOT be made un-hackable.
+- **Your 3 repos**: Jolt Physics (C++ physics engine), Terrain3D (Godot terrain plugin), Effekseer (particle editor). None contains characters, animations or quests. Only Terrain3D's CC0 ground/rock textures were usable and are merged. Jolt/Effekseer were reviewed, not merged.
+- New keys: G wheel, X power, Z fly; crystal sense moved to H.
+
 ## 4. Version history
 - v0.1: world generator, settlements, NPC sim, server, client, tests.
 - v0.1.x: Electron app + GitHub Actions Windows installer (NSIS).
@@ -97,7 +106,13 @@ Controls: WASD/arrows move, mouse look, Space jump, 1-7 spells, left click sword
 | 18 | Famous buildings + themed towns | Done (10 landmarks, 6 themes) |
 | 19 | Neon / underwater / hex-map themes | Neon done (rare); underwater and hex-map NOT done |
 | 20 | OSM real-map towns | NOT done (needs your OSM upload) |
-| 21 | Character option in Settings, flying-character form | NOT done |
+| 21 | Hero abilities by nature (Dragon King flies, etc.) | Done v0.6 (tested with an Ember Sky Dragon: flight toggles, power fires); other heroes derived by rules, not individually tested |
+| 21b | Radial wheel, crystal-only spells, name tag Explorer | Done v0.6 |
+| 21c | Real sounds/music | Done v0.6 (21 CC0 sounds, 1 music track; no per-biome music yet) |
+| 21d | Legal documents + in-app window, security hardening | Done v0.6 (generic text, not legal advice; client cannot be made un-hackable) |
+| 21e | 11 landscape techniques | Done v0.6 with the caveats in docs/GRAPHICS.md |
+| 21f | Jolt / Terrain3D / Effekseer analysis | Done: only textures usable (see 3c) |
+| 21g | 40 s code-made game film | NOT built yet |
 | 22 | unslop plugin / UI polish | NOT applied to the game UI |
 | 23 | Files here + GitHub + one complete MD | Done each release |
 
@@ -158,6 +173,19 @@ Next: touch buttons (block/roll/talk), server-side combat, boss enrage + sound, 
 ## Added in v0.5.0
 Done: Blender realism pass, server-side combat, themed towns, 10 landmarks, touch combat buttons, boss enrage.
 Next: underwater + hex-map themes, OSM import (needs your upload), Settings character option, flying form, themed NPC clothes/shops, lava dungeon + sun rays, reflection map so metal trims shine, apply the unslop skill to the menus, real-GPU performance tuning, license check for 3D-PACK.
+
+## Added in v0.6.0
+Radial spell wheel (middle mouse / G), crystal charges instead of mana, hero abilities from catalog (fly/glide/swim/speed/jump + X power), real CC0 sounds + battle music, fractal trees and 11 landscape techniques (docs/GRAPHICS.md), photo terrain textures, legal window + documents, server/Electron hardening.
+
+## Room to improve the server game (not done yet)
+1. Server-side movement validation (speed, flight, teleport) and damage/charge accounting - the biggest anti-cheat gap (see SECURITY.md).
+2. Send hero id + ability state so other players see flight and powers; sync spell effects.
+3. Interest management (send only nearby players) and delta snapshots for 100+ players.
+4. Accounts or tokens, bans, admin commands, persistent per-player inventories.
+5. Run the server behind HTTPS/WSS (Caddy/nginx), add rate limits per message type.
+6. Biome music, 3D positional sound, more sound variants.
+7. Real character animation (the pack is animated procedurally): import skeletal clips, ground-adaptive feet.
+8. Film/trailer: the 40 s code-made trailer idea is NOT built yet.
 
 
 ---
@@ -1479,18 +1507,23 @@ Any HUM_ / MON_ / ANI_ id can be chosen as your hero. All others act as villager
 desktop/main.cjs
 desktop/preload.cjs
 docs/COMPLETE_GAME_GUIDE.md
+docs/GRAPHICS.md
 docs/MOBILE.md
+docs/PHASE0_AUDIT.md
 docs/ROADMAP.md
+docs/phase0-baseline.png
 server/server.js
 tools/blender/realism.py
 tools/copy-vendor.js
 tools/import-pack.js
+tools/make-audio.js
 tools/make-guide.js
 tools/make-icon.cjs
 tools/make-precache.js
 tools/test-server.js
 tools/test-sim.js
 tools/test-world.js
+web/js/abilities.js
 web/js/audio.js
 web/js/boss.js
 web/js/cave.js
@@ -1500,21 +1533,28 @@ web/js/creatures.js
 web/js/crystals3d.js
 web/js/dragons.js
 web/js/env.js
+web/js/gfx.js
 web/js/interior.js
+web/js/lakes.js
 web/js/landmarks.js
+web/js/legal.js
 web/js/life.js
 web/js/main.js
 web/js/net.js
 web/js/npc3d.js
 web/js/pixelfx3d.js
 web/js/player.js
+web/js/proctex.js
 web/js/quests.js
+web/js/radial.js
 web/js/save.js
 web/js/settle3d.js
 web/js/spells.js
 web/js/terrain.js
+web/js/terrainfx.js
 web/js/textures.js
 web/js/touch.js
+web/js/trees.js
 web/js/ui.js
 web/js/vegetation.js
 web/js/water.js

@@ -7,7 +7,7 @@
  *      background. The multiplayer connection (WebSocket) and /api calls are never cached.
  * IMPROVE: show an "update available" button when CACHE changes; bump CACHE on every release.
  */
-const CACHE = 'crystal-realms-v0.5.0';
+const CACHE = 'crystal-realms-v0.6.0';
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);

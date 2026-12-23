@@ -25,7 +25,7 @@ const CSS = `
 #touch .b.on{background:rgba(255,255,255,.4)}
 #touch .sp{width:40px;height:40px;font-size:18px}
 body.touch #spellbar{display:none!important}
-body.touch #manabar{bottom:auto;top:64px}
+
 body.touch #minimap{width:120px!important;height:120px!important}
 body.touch #elements{transform:scale(.62);transform-origin:bottom center;bottom:2px!important}
 `;
@@ -33,6 +33,8 @@ const BTN = [  // id, label, css position, type
   ['jump', '⤒', 'right:26px;bottom:110px', 'key', 'Space'],
   ['down', '⤓', 'right:96px;bottom:150px', 'key', 'ShiftLeft', 'ride'],
   ['atk', '⚔', 'right:96px;bottom:60px;width:70px;height:70px', 'mouse'],
+  ['power', '✦', 'right:100px;bottom:170px', 'tap', 'KeyX'],         // hero power
+  ['fly', '🕊', 'right:26px;bottom:176px', 'tap', 'KeyZ'],           // toggle flight (winged heroes)
   ['use', 'F', 'right:26px;bottom:34px', 'tap', 'KeyF'],
   ['roll', '↻', 'right:176px;bottom:34px', 'tap', 'KeyQ'],          // dodge roll
   ['talk', 'E', 'right:176px;bottom:100px', 'tap', 'KeyE'],         // talk to villagers / quest givers

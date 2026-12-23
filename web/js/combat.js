@@ -43,6 +43,8 @@ export class Combat {
   detach() { this.fell.style.opacity = 0; }
   show(on) { for (const e of [this.vit, this.comp]) e.style.display = on ? 'block' : 'none'; }
 
+  heal(n) { this.hp = Math.min(this.maxHp, this.hp + n); }
+
   /* a monster bit you, or something exploded on you */
   hurtPlayer(dmg, fx, fz) {
     if (this.deadT > 0 || this.iframes > 0 || !dmg) return;

@@ -52,3 +52,16 @@ Next: touch buttons (block/roll/talk), server-side combat, boss enrage + sound, 
 ## Added in v0.5.0
 Done: Blender realism pass, server-side combat, themed towns, 10 landmarks, touch combat buttons, boss enrage.
 Next: underwater + hex-map themes, OSM import (needs your upload), Settings character option, flying form, themed NPC clothes/shops, lava dungeon + sun rays, reflection map so metal trims shine, apply the unslop skill to the menus, real-GPU performance tuning, license check for 3D-PACK.
+
+## Added in v0.6.0
+Radial spell wheel (middle mouse / G), crystal charges instead of mana, hero abilities from catalog (fly/glide/swim/speed/jump + X power), real CC0 sounds + battle music, fractal trees and 11 landscape techniques (docs/GRAPHICS.md), photo terrain textures, legal window + documents, server/Electron hardening.
+
+## Room to improve the server game (not done yet)
+1. Server-side movement validation (speed, flight, teleport) and damage/charge accounting - the biggest anti-cheat gap (see SECURITY.md).
+2. Send hero id + ability state so other players see flight and powers; sync spell effects.
+3. Interest management (send only nearby players) and delta snapshots for 100+ players.
+4. Accounts or tokens, bans, admin commands, persistent per-player inventories.
+5. Run the server behind HTTPS/WSS (Caddy/nginx), add rate limits per message type.
+6. Biome music, 3D positional sound, more sound variants.
+7. Real character animation (the pack is animated procedurally): import skeletal clips, ground-adaptive feet.
+8. Film/trailer: the 40 s code-made trailer idea is NOT built yet.

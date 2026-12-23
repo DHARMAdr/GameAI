@@ -23,10 +23,46 @@ export class Audio3 {
       this.windF = this.ctx.createBiquadFilter(); this.windF.type = 'lowpass'; this.windF.frequency.value = 500;
       this.windG = this.ctx.createGain(); this.windG.gain.value = 0;
       src.connect(this.windF); this.windF.connect(this.windG); this.windG.connect(this.master); src.start();
-      this.apply();
+      this.apply(); this.loadSamples();
     } catch (e) { this.ctx = null; }
   }
-  apply() { if (this.master) this.master.gain.value = this.s.master; }
+  apply() { if (this.master) this.master.gain.value = this.s.master; if (this.bgm) this.bgm.volume = this.musicTarget * this.s.music; }
+
+  /* ---- real recorded sounds (CC0) ----
+   * WHY: synthesized beeps are the fallback; if a recorded file exists for a sound name we use it.
+   * HOW: loadSamples() reads assets/audio/manifest.json and decodes each file once into memory.
+   *      play(name) then picks one variant at random and changes its pitch a little (+-8%).
+   * IMPROVE: stream long ambience loops, add 3D panning with a PannerNode. */
+  async loadSamples() {
+    if (this.samples || !this.ctx) return; this.samples = {};
+    try {
+      const m = await (await fetch('assets/audio/manifest.json')).json(); this.manifest = m;
+      await Promise.all(Object.entries(m.sounds).map(async ([name, d]) => {
+        const bufs = [];
+        for (const f of d.files) { try { bufs.push(await this.ctx.decodeAudioData(await (await fetch('assets/audio/' + f)).arrayBuffer())); } catch (e) { /* skip a bad file */ } }
+        if (bufs.length) this.samples[name] = { bufs, gain: d.gain };
+      }));
+    } catch (e) { /* no sample pack: synth sounds still work */ }
+  }
+  playSample(name) {
+    const d = this.samples && this.samples[name]; if (!d || !this.ctx) return false;
+    const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    src.buffer = d.bufs[(Math.random() * d.bufs.length) | 0]; src.playbackRate.value = 0.92 + Math.random() * 0.16;
+    g.gain.value = d.gain * this.s.sfx; src.connect(g); g.connect(this.master); src.start(); return true;
+  }
+  /* background music: one HTML audio element that fades in/out. music('battle') starts it, music(null) fades out. */
+  music(name) {
+    if (!this.manifest || !this.manifest.music) return;
+    this.musicTarget = this.musicTarget || 0;
+    if (name && !this.bgm) { this.bgm = new window.Audio('assets/audio/' + this.manifest.music[name]); this.bgm.loop = true; this.bgm.volume = 0; this.bgm.play().catch(() => {}); }
+    this.musicWant = name ? 1 : 0;
+  }
+  tickMusic(dt) {
+    if (!this.bgm) return; this.musicTarget = this.musicTarget || 0;
+    this.musicTarget += Math.sign(this.musicWant - this.musicTarget) * Math.min(Math.abs(this.musicWant - this.musicTarget), dt * 0.4);
+    this.bgm.volume = Math.max(0, Math.min(1, this.musicTarget * this.s.music * this.s.master));
+    if (this.musicTarget === 0 && !this.musicWant) { this.bgm.pause(); this.bgm = null; }
+  }
   beep(freq, dur = 0.15, type = 'sine', vol = 0.25, when = 0, slide = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + when, o = this.ctx.createOscillator(), g = this.ctx.createGain();
@@ -41,6 +77,7 @@ export class Audio3 {
     s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur);
   }
   play(name) {
+    if (this.playSample(name)) return;                    // a real recording exists: use it
     switch (name) {
       case 'crystal': this.beep(880, 0.25, 'sine', 0.3); this.beep(1320, 0.35, 'sine', 0.22, 0.08); this.beep(1760, 0.4, 'triangle', 0.12, 0.16); break;
       case 'coin': this.beep(1500, 0.09, 'square', 0.1); this.beep(2000, 0.14, 'square', 0.1, 0.07); break;

@@ -21,7 +21,7 @@ export class Net {
       const ws = new WebSocket(url); this.ws = ws;
       const fail = (m) => { if (!done) { done = true; reject(new Error(m)); } };
       const timer = setTimeout(() => { fail('Connection timed out'); try { ws.close(); } catch {} }, 8000);
-      ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', version: VERSION, ...hello }));
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', version: VERSION, password: (() => { try { return localStorage.getItem('cr_server_pw') || ''; } catch (e) { return ''; } })(), ...hello }));
       ws.onerror = () => fail('Could not connect (is the server running and the address right?)');
       ws.onclose = () => { clearTimeout(timer); this.open = false; if (!done) fail('Connection closed'); else if (this.h.close) this.h.close(); };
       ws.onmessage = (ev) => {

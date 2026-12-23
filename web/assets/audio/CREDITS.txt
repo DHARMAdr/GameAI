@@ -1,0 +1,3 @@
+All audio here is CC0 1.0 (public domain).
+Sources: npm packages @fastmotion/sfx (CC0 SFX) and @netforge/asset-library-files (CC0 sfx + battle theme).
+The full CC0 text: https://creativecommons.org/publicdomain/zero/1.0/

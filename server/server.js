@@ -29,6 +29,7 @@
  *   rate limits per IP, TLS (wss://) behind a reverse proxy such as Caddy or nginx.
  */
 
+import crypto from 'crypto';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -54,6 +55,20 @@ const NAME = arg('name', 'Crystal Realms Server');
 const SEED = +arg('seed', DEFAULT_SEED);
 const MAX = +arg('max', 16);
 const SAVE = path.resolve(ROOT, arg('save', 'saves/server-world.json'));
+/* ---- security settings (see SECURITY.md) ----
+ * PASSWORD: optional. If set (--password secret or env CR_PASSWORD) players must send it in the hello message.
+ * MAX_PER_IP: how many connections one address may hold (stops one machine from filling the server).
+ */
+const PASSWORD = arg('password', process.env.CR_PASSWORD || '');
+const MAX_PER_IP = +arg('max-per-ip', 4);
+const perIp = new Map();
+const cleanName = (n, def) => { const t = String(n || '').replace(/[\u0000-\u001f\u007f<>&"'`]/g, '').trim().slice(0, 20); return t || def; };   // no control chars or HTML
+const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+const SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Opener-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' http: https: ws: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+};
 const MOTD = arg('motd', 'Welcome, crystal hunter!');
 
 /* ---------- world ---------- */
@@ -84,15 +99,17 @@ function save() {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  for (const [k, v] of Object.entries(SEC_HEADERS)) res.setHeader(k, v);
   res.setHeader('Access-Control-Allow-Origin', '*');          // lets the in-app server browser ping us
   if (url.pathname === '/info') {
     res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ name: NAME, players: clients.size, max: MAX, version: VERSION, seed: SEED, motd: MOTD, day: Math.floor(state.clock / 960) + 1 }));
   }
-  let rel = decodeURIComponent(url.pathname);
+  let rel; try { rel = decodeURIComponent(url.pathname); } catch { res.statusCode = 400; return res.end('bad request'); }
+  if (rel.includes('\0') || /(^|\/)\.(?!well-known)/.test(rel)) { res.statusCode = 403; return res.end('no'); }   // no null bytes, no dotfiles
   if (rel === '/') rel = '/index.html';
   const file = path.normalize(path.join(WEB, rel));
-  if (!file.startsWith(WEB)) { res.statusCode = 403; return res.end('no'); }       // never leave the web folder
+  if (!(file + path.sep).startsWith(WEB + path.sep)) { res.statusCode = 403; return res.end('no'); }       // never leave the web folder
   fs.readFile(file, (err, buf) => {
     if (err) { res.statusCode = 404; return res.end('not found'); }
     res.setHeader('Content-Type', MIME[path.extname(file)] || 'application/octet-stream');
@@ -106,13 +123,20 @@ const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 const send = (c, msg) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)); };
 const broadcast = (msg, except) => { const s = JSON.stringify(msg); for (const c of clients.values()) if (c !== except && c.ws.readyState === 1) c.ws.send(s); };
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
   let me = null;
+  const ip = (req && req.socket && req.socket.remoteAddress) || '?';
+  if ((perIp.get(ip) || 0) >= MAX_PER_IP) { ws.close(1008, 'Too many connections'); return; }
+  perIp.set(ip, (perIp.get(ip) || 0) + 1);
+  ws.on('close', () => { const n = (perIp.get(ip) || 1) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip); });
+  const hello = setTimeout(() => { if (!me) ws.close(1008, 'No hello'); }, 8000);       // silent sockets are dropped
+  ws.on('close', () => clearTimeout(hello));
   ws.on('message', (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (!me) {
       if (m.t !== 'hello') return;
       if (clients.size >= MAX) { ws.send(JSON.stringify({ t: 'error', msg: 'Server full' })); return ws.close(); }
+      if (PASSWORD && !safeEq(m.password || '', PASSWORD)) { ws.send(JSON.stringify({ t: 'error', msg: 'This server needs a password' })); return ws.close(); }
       if (m.version !== VERSION) { ws.send(JSON.stringify({ t: 'error', msg: `Version mismatch: server ${VERSION}, you ${m.version}` })); return ws.close(); }
       /* ONE HERO PER PLAYER: if another player already uses this 3D-PACK character, give the newcomer the next free one of the same kind. */
       let ch = String(m.character || 'explorer').slice(0, 12);
@@ -123,7 +147,7 @@ wss.on('connection', (ws) => {
         for (let i = 0; i < max && taken.has(`${mm[1]}_${String(n).padStart(4, '0')}`); i++) n = n % max + 1;
         ch = `${mm[1]}_${String(n).padStart(4, '0')}`;
       }
-      me = { ws, id: nextId++, name: String(m.name || 'Player').slice(0, 20), color: m.color | 0, hat: m.hat | 0, character: ch, x: 0, y: 0, z: 0, r: 0, a: 0, known: new Set(), last: Date.now(), msgs: 0 };
+      me = { ws, id: nextId++, name: cleanName(m.name, 'Player'), color: m.color | 0, hat: m.hat | 0, character: ch, x: 0, y: 0, z: 0, r: 0, a: 0, known: new Set(), last: Date.now(), msgs: 0 };
       clients.set(me.id, me);
       const start = state.world.start;
       send(me, {

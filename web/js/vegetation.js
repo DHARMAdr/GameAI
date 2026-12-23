@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BIOMES, WORLD_SIZE } from '../shared/constants.js';
 import { hash2, makeRng, clamp } from '../shared/util.js';
+import { buildTree, makeTreeMaterials, buildCardPlant } from './trees.js';
 
 const CH = 256;
 
@@ -75,6 +76,14 @@ export class Vegetation {
     this.scene = scene; this.state = state; this.settings = settings;
     this.group = new THREE.Group(); scene.add(this.group);
     this.K = makeKinds();
+    /* FRACTAL trees (see trees.js): two seeds per species for variety, full detail + a cheaper far version.
+       Bark + leaf materials are shared by every tree. */
+    this.TM = makeTreeMaterials();
+    this.hiKinds = {};
+    for (const sp of ['oak', 'jungle', 'acacia', 'dead', 'bush']) this.hiKinds[sp] = [0, 1].map((v) => [buildTree(sp, 3 + v * 11, 0), buildTree(sp, 3 + v * 11, 1)]);
+    this.hiKinds.fern = [0, 1].map((v) => { const g = buildCardPlant(1, 1.7, 5, 4 + v), lo = buildCardPlant(1, 1.7, 3, 4 + v); return [g, lo]; });
+    this.leafOnly = [this.TM.leaf];
+    this.detailDist = settings.detailDist || 150;
     this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
     this.matTwo = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
     this.burned = [];                                   // circles {x,z,r} where spells destroyed plants (see destroy())
@@ -89,7 +98,7 @@ export class Vegetation {
   isBurned(x, z) { for (const b of this.burned) if ((b.x - x) ** 2 + (b.z - z) ** 2 < b.r * b.r) return true; return false; }
   drop(k) { const ch = this.chunks.get(k); if (!ch) return; for (const m of ch.meshes) { this.group.remove(m); m.dispose(); } this.chunks.delete(k); }
 
-  buildChunk(cx, cz) {
+  buildChunk(cx, cz, hi = false) {
     const w = this.state.world, seed = w.seed, meshes = [];
     const density = this.settings.vegDensity;
     const lists = {};
@@ -124,23 +133,31 @@ export class Vegetation {
     let ci = 0;
     for (const [k, a] of Object.entries(kinds)) sample(k, a, ci++);
     for (const [kind, arr] of Object.entries(lists)) {
-      const geo = this.K[kind]; if (!geo || !arr.length) continue;
-      const im = new THREE.InstancedMesh(geo, ['palm', 'fern', 'tuft', 'drygrass', 'acacia'].includes(kind) ? this.matTwo : this.mat, arr.length);
-      for (let i = 0; i < arr.length; i++) {
-        const [x, h, z, r] = arr[i];
-        const sc = (['tuft', 'drygrass', 'flower'].includes(kind) ? 0.7 + r * 0.9 : kind === 'jungle' ? 0.8 + r * 0.7 : 0.75 + r * 0.7);
-        this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r * 40);
-        this.p.set(x, h - 0.1, z); this.s.set(sc, sc * (0.9 + r * 0.3), sc);
-        this.m.compose(this.p, this.q, this.s); im.setMatrixAt(i, this.m);
-        const t = 0.85 + hash2(i, 3, seed) * 0.3; im.setColorAt(i, this.c.setRGB(t, t * (0.97 + r * 0.06), t));
-      }
-      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      const big = ['oak', 'pine', 'snowpine', 'palm', 'acacia', 'jungle', 'cactus', 'dead', 'rock', 'rockDark', 'rockSand'].includes(kind);
-      im.castShadow = big && this.settings.shadows; im.receiveShadow = false;
-      im.userData.kind = kind;
-      this.group.add(im); meshes.push(im);
+      if (!arr.length) continue;
+      const fractal = this.hiKinds[kind];
+      /* fractal species: split the instances over the 2 seeded variants; others use the old merged geometry */
+      const groups = fractal ? [arr.filter((e) => e[3] < 0.5), arr.filter((e) => e[3] >= 0.5)] : [arr];
+      groups.forEach((list, gi) => {
+        if (!list.length) return;
+        const geo = fractal ? this.hiKinds[kind][gi][hi ? 0 : 1] : this.K[kind]; if (!geo) return;
+        const mat = fractal ? (kind === 'fern' ? this.leafOnly[0] : (geo.groups.length > 1 ? [this.TM.bark, this.TM.leaf] : [this.TM.bark])) : (['palm', 'tuft', 'drygrass', 'acacia'].includes(kind) ? this.matTwo : this.mat);
+        const im = new THREE.InstancedMesh(geo, mat, list.length);
+        for (let i = 0; i < list.length; i++) {
+          const [x, h, z, r] = list[i];
+          const sc = (['tuft', 'drygrass', 'flower'].includes(kind) ? 0.7 + r * 0.9 : kind === 'jungle' ? 0.8 + r * 0.7 : 0.75 + r * 0.7);
+          this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r * 40);
+          this.p.set(x, h - 0.1, z); this.s.set(sc, sc * (0.9 + r * 0.3), sc);
+          this.m.compose(this.p, this.q, this.s); im.setMatrixAt(i, this.m);
+          const t = 0.85 + hash2(i, 3, seed) * 0.3; im.setColorAt(i, this.c.setRGB(t, t * (0.97 + r * 0.06), t));
+        }
+        im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        const big = ['oak', 'pine', 'snowpine', 'palm', 'acacia', 'jungle', 'cactus', 'dead', 'rock', 'rockDark', 'rockSand'].includes(kind);
+        im.castShadow = big && this.settings.shadows; im.receiveShadow = !!fractal && kind !== 'fern';
+        im.userData.kind = kind; im.frustumCulled = true;
+        this.group.add(im); meshes.push(im);
+      });
     }
-    return { meshes };
+    return { meshes, hi };
   }
 
   update(cam, dt) {
@@ -152,7 +169,7 @@ export class Vegetation {
       this.queue = [];
       for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
         const cx = cx0 + dx, cz = cz0 + dz;
-        if (cx < 0 || cz < 0 || cx > 98 || cz > 98) continue;
+        if (cx < 0 || cz < 0 || cx > Math.floor(WORLD_SIZE / CH) || cz > Math.floor(WORLD_SIZE / CH)) continue;
         const d = Math.hypot((cx + 0.5) * CH - cam.x, (cz + 0.5) * CH - cam.z);
         if (d > dist + CH * 0.7) continue;
         if (!this.chunks.has(cx + '_' + cz)) this.queue.push([cx, cz, d]);
@@ -161,7 +178,9 @@ export class Vegetation {
       for (const [k] of this.chunks) { const [cx, cz] = k.split('_').map(Number); if (Math.hypot((cx + 0.5) * CH - cam.x, (cz + 0.5) * CH - cam.z) > dist + CH * 1.6) this.drop(k); }
     }
     const budget = this.loading ? 6 : 1;
-    for (let n = 0; n < budget && this.queue.length; n++) { const [cx, cz] = this.queue.shift(); const k = cx + '_' + cz; if (!this.chunks.has(k)) this.chunks.set(k, this.buildChunk(cx, cz)); }
+    for (let n = 0; n < budget && this.queue.length; n++) { const [cx, cz] = this.queue.shift(); const k = cx + '_' + cz; if (!this.chunks.has(k)) this.chunks.set(k, this.buildChunk(cx, cz, Math.hypot((cx + 0.5) * CH - cam.x, (cz + 0.5) * CH - cam.z) < this.detailDist + CH * 0.5)); }
+    /* level of detail: swap one chunk per frame when the player walks close to it (or far from it) */
+    for (const [k, ch] of this.chunks) { const [cx, cz] = k.split('_').map(Number), d = Math.hypot((cx + 0.5) * CH - cam.x, (cz + 0.5) * CH - cam.z), want = d < this.detailDist + CH * 0.5; if (want !== ch.hi) { this.drop(k); this.chunks.set(k, this.buildChunk(cx, cz, want)); break; } }
   }
   setVisible(v) { this.group.visible = v; }
 }

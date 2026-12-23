@@ -37,10 +37,10 @@ export class Environment {
     /* --- sky dome --- */
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: this.top }, hor: { value: this.hor }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunC: { value: this.sunC }, sunAmt: { value: 1 } },
+      uniforms: { top: { value: this.top }, hor: { value: this.hor }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunC: { value: this.sunC }, sunAmt: { value: 1 }, skyG: { value: 1 } },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `varying vec3 vP; uniform vec3 top, hor, sunDir, sunC; uniform float sunAmt;
-        void main(){ float h = clamp(vP.y, -0.1, 1.0); vec3 c = mix(hor, top, pow(max(h,0.0), 0.55));
+      fragmentShader: `varying vec3 vP; uniform vec3 top, hor, sunDir, sunC; uniform float sunAmt, skyG;
+        void main(){ float h = clamp(vP.y, -0.1, 1.0); vec3 c = pow(mix(hor, top, pow(max(h,0.0), 0.55)), vec3(skyG));   /* skyG = 2.2 when the post-processing output pass will tone-map the sky */
           float s = max(dot(normalize(vP), normalize(sunDir)), 0.0);
           c += sunC * (pow(s, 600.0) * 2.5 + pow(s, 8.0) * 0.28 + pow(s, 3.0) * 0.10) * sunAmt;
           gl_FragColor = vec4(c, 1.0); }`,

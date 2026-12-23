@@ -21,6 +21,7 @@
  *      for real grass/rock/sand textures, moving height generation into a Web Worker.
  */
 import * as THREE from 'three';
+import { patchTerrain } from './terrainfx.js';
 import { BIOMES, WORLD_SIZE } from '../shared/constants.js';
 import { clamp, smoothstep, lerp } from '../shared/util.js';
 
@@ -73,6 +74,7 @@ export class Terrain {
     this.lastCam = new THREE.Vector3(1e9, 0, 1e9);
     this.timer = 0;
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, map: textures.detail, roughness: 0.95, metalness: 0 });
+    patchTerrain(this.material);                       // cliff cracks + moss (terrainfx.js)
     world.editListeners.push((e) => this.invalidate(e.x, e.z, e.r + 20));
     this.rebuilds = 0;
   }

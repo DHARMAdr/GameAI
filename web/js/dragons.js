@@ -220,7 +220,7 @@ export class Dragons {
     g.camera.position.lerp(want, 1 - Math.exp(-6 * dt)); if (g.camera.position.distanceTo(want) > 60) g.camera.position.copy(want);
     g.camera.lookAt(d.x - Math.sin(d.yaw) * 20, d.y + 2 + Math.sin(d.pit) * 20, d.z - Math.cos(d.yaw) * 20);
     /* fire breath while the mouse button is held */
-    const wantBreath = I.mouseDown && g.spells.mana >= 0;
+    const wantBreath = I.mouseDown;
     this.fireStep(d, dt, wantBreath);
     g.audio.ambient(clamp(d.y / 300, 0, 1), d.v * 0.8);
     return true;

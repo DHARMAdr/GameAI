@@ -40,7 +40,12 @@ import { Interior, ENTERABLE, TYPE_NAMES, INT_Y } from './interior.js';
 import { Input, Player, Avatar } from './player.js';
 import { Audio3 } from './audio.js';
 import { Fx3D } from './pixelfx3d.js';
-import { Spells } from './spells.js';
+import { Spells, CHARGES_PER_CRYSTAL } from './spells.js';
+import { initLegal } from './legal.js';
+import { usePower, updateBadge } from './abilities.js';
+import { Radial } from './radial.js';
+import { Gfx, guessTier } from './gfx.js';
+import { softShadows } from './terrainfx.js';
 import { Dragons } from './dragons.js';
 import { Life } from './life.js';
 import { Combat } from './combat.js';
@@ -61,7 +66,7 @@ class Game {
     if (isTouch() && !localStorage.getItem('cr_settings')) { Object.assign(this.settings, Save.QUALITY.low, { quality: 'low', fpsCap: 30, showFps: false }); Save.saveSettings(this.settings); }
     this.canvas = $('game');
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.shadowMap.enabled = this.settings.shadows; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = this.settings.shadows; this.renderer.shadowMap.type = THREE.PCFShadowMap; if (this.settings.quality !== 'low') softShadows(12, 2.4);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.0;
     this.adapt = 1; this.mode = 'title'; this.w = null; this.net = new Net(); this.online = false;
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, 1, 0.2, 40000);
@@ -69,7 +74,7 @@ class Game {
     this.input = new Input(this.canvas, this.settings);
     this.input.onUnlock = () => { if (this.mode === 'playing' && !this.ui.isOverlayOpen()) this.pause(); };
     this.audio = new Audio3(this.settings);
-    this.inv = { coins: START_COINS, crystals: Object.fromEntries(ELEMENT_IDS.map((e) => [e, 0])) };
+    this.inv = { coins: START_COINS, crystals: Object.fromEntries(ELEMENT_IDS.map((e) => [e, 0])), charges: Object.fromEntries(ELEMENT_IDS.map((e) => [e, 0])) };
     this.playtime = 0; this.slot = 1; this.autoT = 0; this.statT = 0;
     this.clock = new THREE.Clock(); this.fpsAcc = 0; this.fpsN = 0; this.fps = 0; this.lastRender = 0; this.hudT = 0; this.mapT = 0; this.mapPulse = 0;
     this.pending = new Map(); this.remote = new Map(); this.npcNet = new Map(); this.npcMeta = new Map();
@@ -117,7 +122,7 @@ class Game {
   dropVeg() { if (!this.w) return; for (const k of [...this.w.veg.chunks.keys()]) this.w.veg.drop(k); this.w.veg.last.set(1e9, 1e9); }
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2) * this.settings.pixelRatio * this.adapt;
-    this.renderer.setPixelRatio(dpr); this.renderer.setSize(innerWidth, innerHeight, false);
+    this.renderer.setPixelRatio(dpr); this.renderer.setSize(innerWidth, innerHeight, false); if (this.gfx) this.gfx.setSize(innerWidth, innerHeight);
     this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
   }
 
@@ -173,6 +178,7 @@ class Game {
     const fx = new Fx3D(scene, this.camera);
     this.w = { state, sim, scene, env, terrain, water, settle, npcs, veg, crystals, placed, effects, fx, world: state.world };
     if (!this.spells) this.spells = new Spells(this);
+    if (!this.radial) this.radial = new Radial(this);
     this.spells.attach(this.w);
     if (!this.dragons) this.dragons = new Dragons(this);
     this.dragons.attach(this.w);
@@ -192,6 +198,7 @@ class Game {
     const pp = this.player.pushOut(sp.x, sp.z, state.villages); this.player.pos.x = pp[0]; this.player.pos.z = pp[1];
     this.inv = data && data.inv ? data.inv : (online ? Save.getKV('inv_' + welcome.name, null) : null) || { coins: START_COINS, crystals: Object.fromEntries(ELEMENT_IDS.map((e) => [e, 0])) };
     for (const id of ELEMENT_IDS) this.inv.crystals[id] = this.inv.crystals[id] || 0;
+    if (!this.inv.charges) this.inv.charges = {}; for (const id of ELEMENT_IDS) this.inv.charges[id] = this.inv.charges[id] || 0;
     this.playtime = meta ? meta.playtime : 0; this.serverName = welcome ? welcome.name : null;
 
     /* prime: build the ground, plants and towns around the start so nothing pops in */
@@ -302,6 +309,8 @@ class Game {
     else if (e.code === K.inventory) this.openPanel('inventory');
     else if (e.code === K.map) this.openPanel('map');
     else if (e.code === K.sense) this.doSense();
+    else if (e.code === 'KeyG') this.radial.toggleKey();
+    else if (e.code === (K.power || 'KeyX')) usePower(this);
     else if (e.code === K.unstuck) this.unstuck();
     else if (e.code === K.chat || e.code === 'Enter') { if (this.online) { e.preventDefault(); this.input.unlock(); this.ui.chatOpen(true); this.input.enabled = false; } }
     else if (this.craft && (e.code === 'KeyQ' || e.code === 'KeyE')) this.cycleShape(e.code === 'KeyE' ? 1 : -1);
@@ -421,8 +430,8 @@ class Game {
 
   /* ---------- crystals ---------- */
   gotCrystal(c) {
-    const n = c.tier ? 3 : 1; this.inv.crystals[c.type] += n; this.profile.stats.crystals += n; this.quests.event('collect');
-    this.ui.toast(`+${n} ${ELEMENTS[c.type].name} crystal${n > 1 ? 's' : ''}`); this.audio.play('crystal'); this.w.effects.burst(c.x, c.y + 1, c.z, ELEMENTS[c.type].color); this.w.crystals.remove(c.id);
+    const n = c.tier ? 3 : 1; this.inv.crystals[c.type] += n; this.spells.addCharges(c.type, n); this.profile.stats.crystals += n; this.quests.event('collect');
+    this.ui.toast(`+${n} ${ELEMENTS[c.type].name} crystal${n > 1 ? 's' : ''}  ·  +${n * CHARGES_PER_CRYSTAL} ${ELEMENTS[c.type].name} spells`); this.audio.play('crystal'); this.w.effects.burst(c.x, c.y + 1, c.z, ELEMENTS[c.type].color); this.w.crystals.remove(c.id);
     this.ui.elements(this.inv, this.craft && this.craft.el); this.saveInv();
   }
   tryCollect() {
@@ -489,6 +498,7 @@ class Game {
     try {
       const running = this.mode === 'playing' || (this.online && this.mode !== 'title');
       const ctx = { world: W.world, villages: W.state.villages, cave: this.cave && this.cave.room, wind: (x, y, z) => W.placed.windAt(x, y, z) };
+      if (this.radial) this.radial.update(dt);
       if (this.mode === 'playing' && this.dragons.mount) {
         this.dragons.step(dt); this.ui.prompt(this.dragons.mount && this.dragons.mount.y - this.w.world.height(this.dragons.mount.x, this.dragons.mount.z) < 14 ? 'F  Land' : null);
       } else if (this.mode === 'playing') {
@@ -504,13 +514,22 @@ class Game {
       if (this.online) this.updateRemote(dt);
       this.input.endFrame();
     } catch (e) { console.error('frame error', e); this.errCount = (this.errCount || 0) + 1; if (this.errCount === 3) this.ui.toast('A problem happened - press U if you feel stuck'); }
-    this.renderer.render(W.scene, this.camera);
+    /* post-processing stack (bloom / light shafts / AO) - built lazily, rebuilt for every new world */
+    if (!this.gfx || this.gfx.scene !== W.scene) {
+      const want = this.settings.gfxTier;
+      this.gfx = new Gfx(this.renderer, W.scene, this.camera, want === 'auto' || want == null ? guessTier(this.renderer, isTouch()) : +want);
+      this.gfx.maxTier = want === 'auto' || want == null ? 3 : +want; this.gfx.auto = want === 'auto' || want == null; this.resize();
+    }
+    const sd = this.sunDirV || (this.sunDirV = new THREE.Vector3()), sun = W.env.sun;
+    sd.copy(sun.position).sub(sun.target.position).normalize();
+    this.gfx.render(sd, Math.min(1, sun.intensity / 2.5));
   }
 
   playerStep(dt, ctx) {
     const p = this.player, W = this.w, I = this.input;
     const x0 = p.pos.x, z0 = p.pos.z;
-    p.update(dt, ctx);
+    p.update(dt, ctx); updateBadge(this);
+      { const b = this.boss && this.boss.ent; this.audio.music(b && b.hp > 0 && b.state === 'fight' ? 'battle' : null); this.audio.tickMusic(dt); }
     if (!this.cave) { const E = 1200; p.pos.x = clamp(p.pos.x, E, WORLD_SIZE - E); p.pos.z = clamp(p.pos.z, E, WORLD_SIZE - E); }   // the edge of the ocean: you cannot leave the world
     this.walked += Math.hypot(p.pos.x - x0, p.pos.z - z0);
     for (const ev of p.events.splice(0)) {
@@ -572,7 +591,7 @@ class Game {
     const hour = st.hour();
     W.env.update(cam, hour, dt);
     if (!this.cave) {
-      W.water.update(cam, dt); W.terrain.update(cam, dt); W.settle.update(cam, dt, hour); W.veg.update(cam, dt);
+      W.water.update(cam, dt, W.env, this.gfx ? this.gfx.tier : 0); W.terrain.update(cam, dt); W.settle.update(cam, dt, hour); W.veg.update(cam, dt);
       if (this.frameN++ % 30 === 0) W.placed.sync();
     }
     W.crystals.update(this.player.pos, dt);
@@ -611,6 +630,8 @@ class Game {
     let a = this.adapt;
     if (this.fps < cap * 0.88 && a > 0.55) a -= 0.1; else if (this.fps > cap * 0.97 && a < 1) a = Math.min(1, a + 0.05);
     if (a !== this.adapt) { this.adapt = a; this.resize(); }
+    /* then, if resolution alone is not enough, drop (or later restore) the fancy effects */
+    if (this.gfx && this.gfx.auto && this.gfx.autoTune(this.fps, cap, this.adapt)) this.ui.toast && void 0;
   }
 
   /* ============================== HUD ============================== */
@@ -676,3 +697,4 @@ class Game {
 
 const game = new Game();
 window.__game = game;           // handy for debugging and for the automated browser test
+initLegal();

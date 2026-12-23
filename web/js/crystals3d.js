@@ -59,7 +59,7 @@ export class CrystalRenderer {
       for (const [id, c] of want) if (!this.live.has(id)) { const m = this.makeMesh(c); this.group.add(m); this.live.set(id, m); }
     }
     const p = 0.75 + 0.35 * Math.sin(this.t * 2.2);
-    for (const id of ELEMENT_IDS) { this.mats[id].emissiveIntensity = p; this.glow[id].opacity = 0.55 + 0.3 * p; }
+    for (const id of ELEMENT_IDS) { this.mats[id].emissiveIntensity = p * 1.5; this.glow[id].opacity = 0.55 + 0.3 * p; }
     for (const m of this.live.values()) { m.rotation.y += dt * m.userData.spin; m.position.y = m.userData.c.y + Math.sin(this.t * 1.5 + m.userData.phase) * 0.18; }
   }
   /* remove one crystal immediately (just picked up) */

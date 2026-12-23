@@ -1,5 +1,5 @@
 /*
- * web/js/spells.js - the 7-spell bar (keys 1-7), mana, burned ground, flying debris and screen shake
+ * web/js/spells.js - the 8-spell bar (keys 1-8 or the radial wheel), crystal charges, burned ground, debris, shake
  * ----------------------------------------------------------------------------------------
  * WHY: crystals are the heart of the game, so their power should be felt: fire that burns the grass
  *      black, lightning that shakes the screen, a black hole that tears a house down.
@@ -11,27 +11,34 @@
  *       shake(a), flash()   camera shake and a white screen flash
  *   - Debris: up to MAX_DEBRIS stone/wood boxes in two InstancedMeshes. Each piece has simple physics
  *     (gravity, bounce, friction) and FALLS ASLEEP when it stops, so only moving pieces cost time.
- *   - Mana refills over time. Sounds come from audio.js (made from code).
- * IMPROVE: tie spell power to the crystals you carry (fire crystal = stronger fire), send damage to the
+ *   - CHARGES, not mana: every crystal you collect gives 10 casts of ITS element (fire crystal = 10 fire
+ *     spells). Charges are stored in inv.charges[element] and saved with your inventory. Crystals you
+ *     keep for crafting/selling are separate - collecting adds to BOTH.
+ *   - Sounds come from audio.js (real CC0 files when loaded, synthesized tones as a fallback).
+ * IMPROVE: let big crystals (tier 2) add more charges, upgrade spells with levels, send damage to the
  *      server for online play, and let villagers rebuild burnt houses with the wood they gather.
  */
 import * as THREE from 'three';
+import { ELEMENTS } from '../shared/constants.js';
 
 const MAX_DEBRIS = 700, MAX_AWAKE = 220;
+/* el = the element whose charges the spell uses. cost = charges per cast (1 = "10 spells per crystal"). */
 export const SPELLS = [
-  { key: 'Digit1', name: 'Fireball',  icon: '🔥', mana: 12, cd: 0.6, color: '#ff7a2a' },
-  { key: 'Digit2', name: 'Black Hole', icon: '🌀', mana: 35, cd: 6,   color: '#8a5cff' },
-  { key: 'Digit3', name: 'Fire Tornado', icon: '🌪', mana: 30, cd: 5, color: '#ff4a1a' },
-  { key: 'Digit4', name: 'Frost Nova', icon: '❄', mana: 20, cd: 3,   color: '#7fd8ff' },
-  { key: 'Digit5', name: 'Lightning', icon: '⚡', mana: 25, cd: 2,   color: '#ffe84a' },
-  { key: 'Digit6', name: 'Wind Blast', icon: '💨', mana: 15, cd: 1.5, color: '#bfe9ff' },
-  { key: 'Digit7', name: 'Growth',    icon: '🌱', mana: 20, cd: 3,   color: '#6adf5a' },
+  { key: 'Digit1', name: 'Fireball',  icon: '🔥', el: 'fire',   cost: 1, cd: 0.6, color: '#ff7a2a' },
+  { key: 'Digit2', name: 'Black Hole', icon: '🌀', el: 'earth',  cost: 1, cd: 6,   color: '#8a5cff' },
+  { key: 'Digit3', name: 'Fire Tornado', icon: '🌪', el: 'fire', cost: 1, cd: 5,   color: '#ff4a1a' },
+  { key: 'Digit4', name: 'Frost Nova', icon: '❄', el: 'ice',    cost: 1, cd: 3,   color: '#7fd8ff' },
+  { key: 'Digit5', name: 'Lightning', icon: '⚡', el: 'wind',    cost: 1, cd: 2,   color: '#ffe84a' },
+  { key: 'Digit6', name: 'Wind Blast', icon: '💨', el: 'wind',  cost: 1, cd: 1.5, color: '#bfe9ff' },
+  { key: 'Digit7', name: 'Growth',    icon: '🌱', el: 'nature', cost: 1, cd: 3,   color: '#6adf5a' },
+  { key: 'Digit8', name: 'Tidal Burst', icon: '🌊', el: 'water', cost: 1, cd: 2.5, color: '#3aa8ff' },
 ];
+export const CHARGES_PER_CRYSTAL = 10;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 export class Spells {
   constructor(game) {
-    this.g = game; this.mana = 100; this.maxMana = 100; this.cds = SPELLS.map(() => 0);
+    this.g = game; this.cds = SPELLS.map(() => 0);
     this.shakeA = 0; this.projectiles = []; this.timers = []; this.scorches = [];
     this.debris = []; this.nDebris = 0; this.hasWorld = false;
     this.buildUi();
@@ -46,18 +53,24 @@ export class Spells {
       #spellbar .sp small{position:absolute;left:3px;top:1px;font-size:11px;color:#fff;opacity:.85}
       #spellbar .sp i{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);height:0}
       #spellbar .sp.no{opacity:.55}
-      #manabar{position:fixed;left:50%;bottom:142px;transform:translateX(-50%);width:200px;height:8px;background:rgba(0,0,0,.55);border:1px solid #446;border-radius:5px;z-index:11;overflow:hidden;pointer-events:none}
-      #manabar div{height:100%;width:100%;background:linear-gradient(90deg,#3a7bff,#7fd8ff)}
+      #spellbar .sp em{position:absolute;right:2px;bottom:1px;font:700 11px system-ui,sans-serif;font-style:normal;color:#fff;text-shadow:0 1px 2px #000}
       #spflash{position:fixed;inset:0;z-index:12;pointer-events:none;background:#fff;opacity:0}`;
       document.head.appendChild(st);
     }
     const mk = (tag, id) => { let e = document.getElementById(id); if (!e) { e = document.createElement(tag); e.id = id; document.body.appendChild(e); } return e; };
-    this.bar = mk('div', 'spellbar'); this.manaEl = mk('div', 'manabar'); this.manaEl.innerHTML = '<div></div>'; this.flashEl = mk('div', 'spflash');
-    this.bar.innerHTML = SPELLS.map((s, i) => `<div class="sp" title="${s.name}"><small>${i + 1}</small>${s.icon}<i></i></div>`).join('');
+    this.bar = mk('div', 'spellbar'); this.flashEl = mk('div', 'spflash');
+    this.bar.innerHTML = SPELLS.map((s, i) => `<div class="sp" title="${s.name} (${s.el})" style="border-color:${ELEMENTS[s.el].css}"><small>${i + 1}</small>${s.icon}<em>0</em><i></i></div>`).join('');
     this.slots = [...this.bar.children];
     this.show(false);
   }
-  show(on) { this.bar.style.display = this.manaEl.style.display = on ? 'flex' : 'none'; this.manaEl.style.display = on ? 'block' : 'none'; }
+  show(on) { this.bar.style.display = on ? 'flex' : 'none'; }
+
+  /* ---------- charges (the "ammo" of each element) ---------- */
+  store() { const inv = this.g.inv; if (!inv.charges) inv.charges = {}; return inv.charges; }
+  charges(el) { return (this.g.inv && this.g.inv.charges && this.g.inv.charges[el]) || 0; }
+  addCharges(el, crystals = 1) {
+    const c = this.store(); c[el] = Math.min(999, (c[el] || 0) + CHARGES_PER_CRYSTAL * crystals); return c[el];
+  }
 
   /* ---------- world hooks ---------- */
   attach(W) {
@@ -150,8 +163,8 @@ export class Spells {
     if (!this.hasWorld || g.mode !== 'playing') return;
     if (g.cave) return g.ui.toast('Spells only work outdoors');
     if (this.cds[i] > 0) return;
-    if (this.mana < sp.mana) { g.audio.play('error'); return g.ui.toast('Not enough mana'); }
-    this.mana -= sp.mana; this.cds[i] = sp.cd;
+    if (this.charges(sp.el) < sp.cost) { g.audio.play('error'); return g.ui.toast(`No ${ELEMENTS[sp.el].name} charges - collect a ${ELEMENTS[sp.el].name} crystal (+${CHARGES_PER_CRYSTAL})`); }
+    this.store()[sp.el] -= sp.cost; this.cds[i] = sp.cd; g.saveInv && g.saveInv();
     this['cast' + i](this.aim());
     g.profile.stats.spells = (g.profile.stats.spells || 0) + 1;
   }
@@ -213,17 +226,26 @@ export class Spells {
     g.w.fx.play('nature/healing-bloom', { pos: p, mpp: 0.07 }); g.audio.play('grow');
     const V2 = g.w.veg; V2.burned = V2.burned.filter((b) => Math.hypot(b.x - p.x, b.z - p.z) > 30); V2.invalidate(p.x, p.z, 32);
     for (let i = this.scorches.length - 1; i >= 0; i--) { const s = this.scorches[i]; if (Math.hypot(s.position.x - p.x, s.position.z - p.z) < 30) { this.W.scene.remove(s); s.geometry.dispose(); s.material.dispose(); this.scorches.splice(i, 1); } }
-    this.mana = Math.min(this.maxMana, this.mana + 10);
+  }
+
+  /* 8 Tidal Burst: a geyser of water where you look. It washes fire away, shoves things and soaks the ground */
+  cast7(a) {
+    const g = this.g, p = a.p.clone();
+    g.w.fx.play('water/geyser', { pos: p, mpp: 0.08 }); g.audio.play('splash'); this.shake(0.25); this.flash('#9fd4ff', 0.25);
+    const V2 = g.w.veg; V2.burned = V2.burned.filter((b) => Math.hypot(b.x - p.x, b.z - p.z) > 14); V2.invalidate(p.x, p.z, 16);
+    for (let i = this.scorches.length - 1; i >= 0; i--) { const sc = this.scorches[i]; if (Math.hypot(sc.position.x - p.x, sc.position.z - p.z) < 14) { this.W.scene.remove(sc); sc.geometry.dispose(); sc.material.dispose(); this.scorches.splice(i, 1); } }
+    this.scare(p.x, p.z, 16); this.push(p.x, p.z, 12, 7);
+    if (g.life) g.life.blast(p.x, p.z, 6, 22);
+    if (g.combat && g.combat.heal) g.combat.heal(4);
   }
 
   /* ---------- per-frame ---------- */
   update(dt) {
     if (!this.hasWorld) return;
     const g = this.g, w = g.w.world;
-    this.mana = Math.min(this.maxMana, this.mana + dt * 7);
     for (let i = 0; i < this.cds.length; i++) if (this.cds[i] > 0) this.cds[i] = Math.max(0, this.cds[i] - dt);
     /* keys */
-    if (g.mode === 'playing') for (let i = 0; i < SPELLS.length; i++) if (g.input.hit(SPELLS[i].key) && !g.craft) this.cast(i);
+    if (g.mode === 'playing') for (let i = 0; i < SPELLS.length; i++) if (g.input.hit(SPELLS[i].key) && !g.craft && !(g.radial && g.radial.isOpen)) this.cast(i);
     /* projectiles */
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i]; p.life -= dt; p.pos.addScaledVector(p.dir, p.speed * dt); p.fx.pos.copy(p.pos); p.fx.dir = p.dir;
@@ -250,8 +272,7 @@ export class Spells {
     if (this.shakeA > 0.002) { const a = this.shakeA * 0.35; g.camera.position.x += (Math.random() - 0.5) * a; g.camera.position.y += (Math.random() - 0.5) * a; g.camera.position.z += (Math.random() - 0.5) * a; this.shakeA *= Math.pow(0.02, dt); }
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.flashEl.style.opacity = 0; else this.flashEl.style.opacity = Math.min(0.8, this.flashT * 3); }
     /* HUD */
-    this.manaEl.firstChild.style.width = (this.mana / this.maxMana * 100) + '%';
-    SPELLS.forEach((s, i) => { const sl = this.slots[i]; sl.lastChild.style.height = (this.cds[i] > 0 ? this.cds[i] / s.cd * 100 : 0) + '%'; sl.classList.toggle('no', this.mana < s.mana); });
+    SPELLS.forEach((s, i) => { const sl = this.slots[i], c = this.charges(s.el); sl.lastChild.style.height = (this.cds[i] > 0 ? this.cds[i] / s.cd * 100 : 0) + '%'; sl.classList.toggle('no', c < s.cost); sl.children[2].textContent = c; });
   }
 
   /* simple physics for every awake piece; sleeping pieces are only drawn (cheap) */
