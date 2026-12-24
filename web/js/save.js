@@ -21,7 +21,7 @@ const write = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); 
 export const DEFAULT_SETTINGS = {
   master: 0.8, music: 0.5, sfx: 0.8, sensitivity: 1, invertY: false, fov: 70,
   quality: 'high', gfxTier: 'auto', detailDist: 150, viewDist: 7000, lodScale: 2.4, vegDist: 460, vegDensity: 1, townDist: 3200, shadows: true, pixelRatio: 1, fpsCap: 60, showFps: true, bobbing: true, autosave: true,
-  keys: { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', run: 'ShiftLeft', dive: 'ControlLeft', use: 'KeyF', craft: 'KeyR', sense: 'KeyH', power: 'KeyX', fly: 'KeyZ', inventory: 'KeyI', map: 'KeyM', chat: 'KeyT', unstuck: 'KeyU', view: 'KeyV' },
+  keys: { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', run: 'ShiftLeft', dive: 'ControlLeft', use: 'KeyF', craft: 'KeyR', sense: 'KeyH', power: 'KeyX', fly: 'KeyZ', time: 'KeyN', weather: 'KeyB', inventory: 'KeyI', map: 'KeyM', chat: 'KeyT', unstuck: 'KeyU', view: 'KeyV' },
 };
 export const QUALITY = {
   low:    { detailDist: 60, viewDist: 3500, lodScale: 1.6, vegDist: 260, vegDensity: 0.5, townDist: 1800, shadows: false, pixelRatio: 0.75 },
@@ -32,7 +32,9 @@ export const QUALITY = {
 
 export function loadSettings() { const s = read('settings', {}); if (s.keys && s.keys.sense === 'KeyG') s.keys.sense = 'KeyH'; /* G now opens the spell wheel */ return { ...DEFAULT_SETTINGS, ...s, keys: { ...DEFAULT_SETTINGS.keys, ...(s.keys || {}) } }; }
 export function saveSettings(s) { return write('settings', s); }
-export function loadProfile() { return { name: 'Explorer', color: '#c0392b', hat: 1, stats: { playtime: 0, crystals: 0, crafted: 0, coinsEarned: 0, distance: 0, saves: 0 }, ...read('profile', {}) }; }
+export const DEFAULT_HERO = 'HUM_0001';   // new players start as a real 3D-PACK human, not the old boxy built-in hero
+export function loadProfile() { const p = loadProfile0(); if (!p.character || p.character === 'explorer') p.character = DEFAULT_HERO; return p; }
+function loadProfile0() { return { name: 'Explorer', color: '#c0392b', hat: 1, stats: { playtime: 0, crystals: 0, crafted: 0, coinsEarned: 0, distance: 0, saves: 0 }, ...read('profile', {}) }; }
 export function saveProfile(p) { return write('profile', p); }
 
 /* ---------- save slots ---------- */

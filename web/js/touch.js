@@ -35,6 +35,8 @@ const BTN = [  // id, label, css position, type
   ['atk', '⚔', 'right:96px;bottom:60px;width:70px;height:70px', 'mouse'],
   ['power', '✦', 'right:100px;bottom:170px', 'tap', 'KeyX'],         // hero power
   ['fly', '🕊', 'right:26px;bottom:176px', 'tap', 'KeyZ'],           // toggle flight (winged heroes)
+  ['time', '☀', 'left:236px;top:88px;width:46px;height:46px', 'tap', 'KeyN'],
+  ['weather', '☂', 'left:290px;top:88px;width:46px;height:46px', 'tap', 'KeyB'],
   ['use', 'F', 'right:26px;bottom:34px', 'tap', 'KeyF'],
   ['roll', '↻', 'right:176px;bottom:34px', 'tap', 'KeyQ'],          // dodge roll
   ['talk', 'E', 'right:176px;bottom:100px', 'tap', 'KeyE'],         // talk to villagers / quest givers

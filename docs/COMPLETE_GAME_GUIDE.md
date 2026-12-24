@@ -41,7 +41,15 @@ Repo: https://github.com/DHARMAdr/GameAI (working branch `crystal-realms-v0.1`).
 - Touch buttons (roll, talk, block, quests), boss enrage, `tools/make-guide.js`.
 - NOTE: layout changed (landmarks take space), so building ids in OLD saved worlds may differ; start a new world.
 
-## 3c. What v0.6.0 added (latest)
+## 3d. v0.6.1 (latest) - fixes after the owner installed the app
+- **Why the installed game looked old:** the Windows installer on GitHub was last built on Dec 22 (v0.5.0). v0.6.0 changes only reached the web/Android builds. Fix: v0.6.1 is tagged, so the installer is built and attached to a GitHub Release (no npm needed).
+- **New players now start as a 3D-PACK human** (`DEFAULT_HERO = HUM_0001`), not the old boxy Explorer. Old profiles with no hero are migrated.
+- **Sword bug:** `combat.attack()` passed `yaw + PI`, so hits landed BEHIND you. Fixed (test: monster in front takes damage, behind does not). Humanoid heroes now carry a visible sword in the right hand.
+- **Black slab:** scorch marks were flat discs 0.35 m above the blast centre. They now hug the terrain (per-vertex height) with a soft edge.
+- **Shortcuts:** N = dawn/noon/dusk/midnight (offline), B = clear/rain/storm/snow (`weather.js`), plus touch buttons. Keys appear in Settings > Controls.
+- Honest: the pack models are stylized low-poly "wooden mannequin" figures; they are the owner's 3D-PACK art, not realistic humans. A realistic look needs different assets.
+
+## 3c. What v0.6.0 added
 - **Spells**: mana removed. Every crystal gives 10 charges of its element (`spells.js`, stored in `inv.charges`). Radial wheel (`radial.js`): hold middle mouse or press G; number keys 1-8 still work. New 8th spell Tidal Burst.
 - **Hero abilities** (`abilities.js`, `player.js`): derived from each hero's catalog entry (movement string, family, name keywords). Winged heroes (dragons etc.) fly: Z or double-tap Space, Space up, C down. Gliders hold Space. Swimmers x1.8 in water. Speed/jump multipliers. **X = hero power** with cooldown (element spell, roar, laser, sting or dash). HUD badge bottom-left.
 - **Landscape**: fractal trees, alpha leaf cards, procedural bark/moss, cliff cracks, soft PCF shadows, bloom/light shafts/GTAO tiers, flowing lakes with foam and reflection, GPU mist, CC0 photo detail textures. See docs/GRAPHICS.md (with honest limits).
@@ -1558,6 +1566,7 @@ web/js/trees.js
 web/js/ui.js
 web/js/vegetation.js
 web/js/water.js
+web/js/weather.js
 web/shared/constants.js
 web/shared/layout.js
 web/shared/sim.js

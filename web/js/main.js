@@ -41,6 +41,7 @@ import { Input, Player, Avatar } from './player.js';
 import { Audio3 } from './audio.js';
 import { Fx3D } from './pixelfx3d.js';
 import { Spells, CHARGES_PER_CRYSTAL } from './spells.js';
+import { Weather } from './weather.js';
 import { initLegal } from './legal.js';
 import { usePower, updateBadge } from './abilities.js';
 import { Radial } from './radial.js';
@@ -179,6 +180,7 @@ class Game {
     this.w = { state, sim, scene, env, terrain, water, settle, npcs, veg, crystals, placed, effects, fx, world: state.world };
     if (!this.spells) this.spells = new Spells(this);
     if (!this.radial) this.radial = new Radial(this);
+    if (!this.weather) this.weather = new Weather(this); this.weather.attach(scene);
     this.spells.attach(this.w);
     if (!this.dragons) this.dragons = new Dragons(this);
     this.dragons.attach(this.w);
@@ -311,6 +313,8 @@ class Game {
     else if (e.code === K.sense) this.doSense();
     else if (e.code === 'KeyG') this.radial.toggleKey();
     else if (e.code === (K.power || 'KeyX')) usePower(this);
+    else if (e.code === (K.time || 'KeyN') && this.weather) this.weather.nextTime();
+    else if (e.code === (K.weather || 'KeyB') && this.weather) this.weather.next();
     else if (e.code === K.unstuck) this.unstuck();
     else if (e.code === K.chat || e.code === 'Enter') { if (this.online) { e.preventDefault(); this.input.unlock(); this.ui.chatOpen(true); this.input.enabled = false; } }
     else if (this.craft && (e.code === 'KeyQ' || e.code === 'KeyE')) this.cycleShape(e.code === 'KeyE' ? 1 : -1);
@@ -499,6 +503,7 @@ class Game {
       const running = this.mode === 'playing' || (this.online && this.mode !== 'title');
       const ctx = { world: W.world, villages: W.state.villages, cave: this.cave && this.cave.room, wind: (x, y, z) => W.placed.windAt(x, y, z) };
       if (this.radial) this.radial.update(dt);
+      if (this.weather) this.weather.update(dt, this.camera);
       if (this.mode === 'playing' && this.dragons.mount) {
         this.dragons.step(dt); this.ui.prompt(this.dragons.mount && this.dragons.mount.y - this.w.world.height(this.dragons.mount.x, this.dragons.mount.z) < 14 ? 'F  Land' : null);
       } else if (this.mode === 'playing') {

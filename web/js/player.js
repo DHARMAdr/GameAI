@@ -150,8 +150,28 @@ export class Avatar {
       const c = await loadCreature(id); if (this.packId !== id) return;
       if (this.packC) { this.group.remove(this.packC.obj); this.packC.dispose(); }
       this.packC = c; this.group.add(c.obj); this.model.visible = false;
+      this.addSword(c);
       this.eyeH = Math.max(0.5, c.height * 0.93); this.scaleH = clamp(c.height / HEIGHT, 0.45, 2.5); this.tagY(c.height + 0.55);
     } catch (e) { console.warn('pack model failed', id, e); }
+  }
+  /* Give humanoid heroes a visible sword in the right hand (the pack models carry no weapons).
+     We find the right arm, measure where its hand is, and hang a simple blade there. The arm swing in creatures.js
+     already moves it when you click to attack. IMPROVE: swap weapons (axe, staff) from the inventory. */
+  addSword(c) {
+    const arm = c.parts.find((q) => q.kind === 'arm' && q.sign < 0); if (!arm || c.entry.g === 'animal') return;
+    c.obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(arm.o); if (box.isEmpty()) return;
+    const hand = arm.o.worldToLocal(new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y + (box.max.y - box.min.y) * 0.12, (box.min.z + box.max.z) / 2));
+    const k = Math.max(0.5, c.height / 1.8), sw = new THREE.Group();
+    const steel = new THREE.MeshStandardMaterial({ color: 0xc9d2dc, roughness: 0.3, metalness: 0.9 }), gold = new THREE.MeshStandardMaterial({ color: 0xd8a62a, roughness: 0.4, metalness: 0.7 });
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.95, 0.02), steel); blade.position.y = 0.55;
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, 0.06), gold); guard.position.y = 0.06;
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 6), gold); grip.position.y = -0.06;
+    for (const m of [blade, guard, grip]) { m.castShadow = true; sw.add(m); }
+    /* arm local units differ from world units (the model may be scaled), so undo that scale */
+    const ws = new THREE.Vector3(); arm.o.getWorldScale(ws); sw.scale.setScalar(k / Math.max(0.0001, ws.x));
+    sw.position.copy(hand); sw.rotation.x = Math.PI / 2;
+    arm.o.add(sw); this.sword = sw;
   }
   tagY(y) { if (this.tag) this.tag.position.y = y; this.tagH = y; }
   setTag(name) { if (this.tag) { this.group.remove(this.tag); this.tag.material.map.dispose(); } this.tag = makeNameTag(name); this.tag.position.y = this.tagH || HEIGHT + 0.55; this.tag.scale.set(2.2, 0.42, 1); this.group.add(this.tag); }

@@ -89,7 +89,7 @@ export class Combat {
     const g = this.g, p = g.player; this.swing = 0.5; this.st -= 8; g.audio.play('whoosh');
     if (p.avatar.packC) p.avatar.packC.attack();
     const reach = 2.4 + (p.avatar.packC ? p.avatar.packC.height * 0.35 : 0.6);
-    const hits = g.life.strike(p.pos.x, p.pos.z, p.yaw + Math.PI, reach, 1.0, 14);
+    const hits = g.life.strike(p.pos.x, p.pos.z, p.yaw, reach, 1.0, 14);   // p.yaw is the camera yaw: forward = (-sin, -cos). (Before v0.6.1 this added PI and hit BEHIND you!)
     if (hits) g.spells.shake(0.12);
   }
   doRoll() {

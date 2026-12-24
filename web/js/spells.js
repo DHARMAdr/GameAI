@@ -100,9 +100,19 @@ export class Spells {
 
   /* burn: scorch decal + remove plants */
   burn(x, z, r, color = 0x120c08) {
-    const w = this.g.w.world, y = w.height(x, z);
-    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
-    m.rotation.x = -Math.PI / 2; m.position.set(x, y + 0.35, z); m.renderOrder = 3; this.W.scene.add(m); this.scorches.push(m);
+    /* A scorch mark must HUG the ground. (Before v0.6.1 it was one flat disc 0.35 m above the middle of the blast, so on a
+       slope it floated like a black slab and swallowed your legs.) Now the disc is built from rings of vertices and every
+       vertex takes the real terrain height, and the edge fades out with a soft round texture. */
+    const w = this.g.w.world, RINGS = 4, SEG = 24, pos = [], uv = [], idx = [];
+    for (let ri = 0; ri <= RINGS; ri++) for (let si = 0; si < SEG; si++) {
+      const rr = ri === 0 ? 0 : (ri / RINGS) * r, a = (si / SEG) * Math.PI * 2, vx = x + Math.cos(a) * rr, vz = z + Math.sin(a) * rr;
+      pos.push(vx, w.height(vx, vz) + 0.12, vz); uv.push(0.5 + Math.cos(a) * ri / RINGS * 0.5, 0.5 + Math.sin(a) * ri / RINGS * 0.5);
+    }
+    for (let ri = 0; ri < RINGS; ri++) for (let si = 0; si < SEG; si++) { const n = (si + 1) % SEG, a0 = ri * SEG + si, a1 = ri * SEG + n, b0 = (ri + 1) * SEG + si, b1 = (ri + 1) * SEG + n; idx.push(a0, b0, a1, a1, b0, b1); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+    if (!Spells.softDisc) { const c = document.createElement('canvas'); c.width = c.height = 64; const g2 = c.getContext('2d'), gr = g2.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); Spells.softDisc = new THREE.CanvasTexture(c); }
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, alphaMap: Spells.softDisc, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    m.renderOrder = 3; m.frustumCulled = false; m.cx = x; m.cz = z; this.W.scene.add(m); this.scorches.push(m);
     if (this.scorches.length > 40) { const o = this.scorches.shift(); this.W.scene.remove(o); o.geometry.dispose(); o.material.dispose(); }
     this.W.veg.destroy(x, z, r * 1.3);
   }
@@ -225,7 +235,7 @@ export class Spells {
     const g = this.g, p = a.p.clone();
     g.w.fx.play('nature/healing-bloom', { pos: p, mpp: 0.07 }); g.audio.play('grow');
     const V2 = g.w.veg; V2.burned = V2.burned.filter((b) => Math.hypot(b.x - p.x, b.z - p.z) > 30); V2.invalidate(p.x, p.z, 32);
-    for (let i = this.scorches.length - 1; i >= 0; i--) { const s = this.scorches[i]; if (Math.hypot(s.position.x - p.x, s.position.z - p.z) < 30) { this.W.scene.remove(s); s.geometry.dispose(); s.material.dispose(); this.scorches.splice(i, 1); } }
+    for (let i = this.scorches.length - 1; i >= 0; i--) { const s = this.scorches[i]; if (Math.hypot(s.cx - p.x, s.cz - p.z) < 30) { this.W.scene.remove(s); s.geometry.dispose(); s.material.dispose(); this.scorches.splice(i, 1); } }
   }
 
   /* 8 Tidal Burst: a geyser of water where you look. It washes fire away, shoves things and soaks the ground */
@@ -233,7 +243,7 @@ export class Spells {
     const g = this.g, p = a.p.clone();
     g.w.fx.play('water/geyser', { pos: p, mpp: 0.08 }); g.audio.play('splash'); this.shake(0.25); this.flash('#9fd4ff', 0.25);
     const V2 = g.w.veg; V2.burned = V2.burned.filter((b) => Math.hypot(b.x - p.x, b.z - p.z) > 14); V2.invalidate(p.x, p.z, 16);
-    for (let i = this.scorches.length - 1; i >= 0; i--) { const sc = this.scorches[i]; if (Math.hypot(sc.position.x - p.x, sc.position.z - p.z) < 14) { this.W.scene.remove(sc); sc.geometry.dispose(); sc.material.dispose(); this.scorches.splice(i, 1); } }
+    for (let i = this.scorches.length - 1; i >= 0; i--) { const sc = this.scorches[i]; if (Math.hypot(sc.cx - p.x, sc.cz - p.z) < 14) { this.W.scene.remove(sc); sc.geometry.dispose(); sc.material.dispose(); this.scorches.splice(i, 1); } }
     this.scare(p.x, p.z, 16); this.push(p.x, p.z, 12, 7);
     if (g.life) g.life.blast(p.x, p.z, 6, 22);
     if (g.combat && g.combat.heal) g.combat.heal(4);
