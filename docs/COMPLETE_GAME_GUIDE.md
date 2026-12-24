@@ -41,7 +41,13 @@ Repo: https://github.com/DHARMAdr/GameAI (working branch `crystal-realms-v0.1`).
 - Touch buttons (roll, talk, block, quests), boss enrage, `tools/make-guide.js`.
 - NOTE: layout changed (landmarks take space), so building ids in OLD saved worlds may differ; start a new world.
 
-## 3d. v0.6.1 (latest) - fixes after the owner installed the app
+## 3e. v0.6.2 (latest) - realistic heroes and softer light
+- `realheroes.js`: 3 skeleton-animated heroes with real idle/walk/run/punch/death clips (Expressive Robot CC0, Cesium Man CC-BY, Red Fox CC-BY/CC0). Ids REAL_robot / REAL_man / REAL_fox; pick them in Profile > filter "Realistic". Same interface as the 3D-PACK Creature, so abilities, sword code and the picker work. Credits in `web/assets/real/CREDITS.txt` and the in-app Credits tab (CC-BY needs attribution).
+- Image-based light (`RoomEnvironment`, strength 0.3, off on Low quality): shadows are no longer pitch black and materials read better. Biggest visual gain of this round.
+- CSP now allows `blob:` (needed for embedded textures).
+- Honest: only 3 such heroes; none is photoreal. For Valorant/PUBG-level humans you need purchased or hand-made characters; free CC0 ones that are reachable from here are limited.
+
+## 3d. v0.6.1 - fixes after the owner installed the app
 - **Why the installed game looked old:** the Windows installer on GitHub was last built on Dec 22 (v0.5.0). v0.6.0 changes only reached the web/Android builds. Fix: v0.6.1 is tagged, so the installer is built and attached to a GitHub Release (no npm needed).
 - **New players now start as a 3D-PACK human** (`DEFAULT_HERO = HUM_0001`), not the old boxy Explorer. Old profiles with no hero are migrated.
 - **Sword bug:** `combat.attack()` passed `yaw + PI`, so hits landed BEHIND you. Fixed (test: monster in front takes damage, behind does not). Humanoid heroes now carry a visible sword in the right hand.
@@ -1555,6 +1561,7 @@ web/js/player.js
 web/js/proctex.js
 web/js/quests.js
 web/js/radial.js
+web/js/realheroes.js
 web/js/save.js
 web/js/settle3d.js
 web/js/spells.js

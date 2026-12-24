@@ -200,7 +200,7 @@ export class UI {
       list.onchange = () => { this.pickChar = list.value; const c = Catalog.byId.get(list.value); $('pf-pinfo').innerHTML = c ? `<div>${c.n}</div><div>${c.sub} - ${c.h} m - ${c.t}</div>` : ''; this.cb.previewChar && this.cb.previewChar(list.value); };
     }
     list.innerHTML = '';
-    for (const c of Catalog.list) { if (g && c.g !== g && c.sub !== g) continue; if (q && !(c.n + ' ' + c.arch).toLowerCase().includes(q)) continue; list.add(new Option(`${c.n}  (${c.sub})`, c.id)); if (list.options.length >= 300) break; }
+    for (const c of Catalog.list) { if (g && c.g !== g && c.sub !== g && c.arch !== g.toLowerCase()) continue; if (q && !(c.n + ' ' + c.arch).toLowerCase().includes(q)) continue; list.add(new Option(`${c.n}  (${c.sub})`, c.id)); if (list.options.length >= 300) break; }
     if (Catalog.byId.has(this.pickChar)) { list.value = this.pickChar; const c = Catalog.byId.get(this.pickChar); $('pf-pinfo').innerHTML = `<div>${c.n}</div><div>${c.sub} - ${c.h} m - ${c.t}</div>`; }
   }
 

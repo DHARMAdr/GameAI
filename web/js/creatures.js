@@ -18,14 +18,15 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
+import { addRealEntries, isRealId, loadRealCreature } from './realheroes.js';
 
 const BASE = 'assets/pack/';
 export const Catalog = { list: [], byId: new Map(), ready: null };
 export function loadCatalog() {
-  if (!Catalog.ready) Catalog.ready = fetch(BASE + 'catalog.json').then((r) => r.json()).then((l) => { Catalog.list = l; Catalog.byId = new Map(l.map((c) => [c.id, c])); return Catalog; }).catch(() => Catalog);
+  if (!Catalog.ready) Catalog.ready = fetch(BASE + 'catalog.json').then((r) => r.json()).then((l) => { Catalog.list = l; Catalog.byId = new Map(l.map((c) => [c.id, c])); addRealEntries(Catalog); return Catalog; }).catch(() => Catalog);
   return Catalog.ready;
 }
-export const isPackId = (id) => typeof id === 'string' && /^(HUM|MON|ANI)_\d{4}$/.test(id);
+export const isPackId = (id) => typeof id === 'string' && (/^(HUM|MON|ANI)_\d{4}$/.test(id) || isRealId(id));
 
 const loader = new GLTFLoader(), cache = new Map();
 function loadScene(entry) {
@@ -87,7 +88,7 @@ export class Creature {
 
 /* Download (once) and clone a creature by catalog id. Resolves to a Creature. */
 export async function loadCreature(id) {
-  await loadCatalog(); const e = Catalog.byId.get(id); if (!e) throw new Error('unknown creature ' + id);
+  await loadCatalog(); if (isRealId(id)) return loadRealCreature(id); const e = Catalog.byId.get(id); if (!e) throw new Error('unknown creature ' + id);
   const scene = await loadScene(e); return new Creature(e, skClone(scene));
 }
 

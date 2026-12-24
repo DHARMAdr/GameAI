@@ -42,6 +42,7 @@ import { Audio3 } from './audio.js';
 import { Fx3D } from './pixelfx3d.js';
 import { Spells, CHARGES_PER_CRYSTAL } from './spells.js';
 import { Weather } from './weather.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { initLegal } from './legal.js';
 import { usePower, updateBadge } from './abilities.js';
 import { Radial } from './radial.js';
@@ -162,6 +163,8 @@ class Game {
     const state = new GameState(seed);
     ui.loading(0.25, 'Placing villages and cities…'); await nap(20);
     const scene = new THREE.Scene();
+    /* soft image-based light: gives metals, skin and wet surfaces something to reflect and lifts flat shadows. Low strength so the sunset mood stays. */
+    if (this.settings.quality !== 'low') { const pm = new THREE.PMREMGenerator(this.renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.3; pm.dispose(); }
     const sim = online ? null : new Sim(state, (t, d) => this.onSimEvent(t, d));
     if (data && !online) { state.loadJSON(data.state); }
     if (welcome) this.applyWelcome(state, welcome);

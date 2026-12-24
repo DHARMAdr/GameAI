@@ -1,0 +1,4 @@
+Realistic skeletal-animated heroes (loaded by web/js/realheroes.js)
+- RobotExpressive.glb - "Expressive Robot" by Tomas Laulhe (modifications by Don McCurdy). CC0 1.0 (public domain). Source: three.js examples.
+- CesiumMan.glb - "Cesium Man" (c) 2017 Cesium, Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Source: KhronosGroup/glTF-Sample-Assets.
+- Fox.glb - Fox mesh by PixelMannen (CC0 1.0); rigging and animation by tomkranis (CC-BY 4.0, (c) 2014); glTF conversion by @AsoboStudio and @scurest (CC-BY 4.0, (c) 2017). Source: KhronosGroup/glTF-Sample-Assets.
