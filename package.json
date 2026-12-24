@@ -1,6 +1,6 @@
 {
   "name": "crystal-realms",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Crystal Realms - open-world crystal game",
   "type": "module",
   "main": "desktop/main.cjs",

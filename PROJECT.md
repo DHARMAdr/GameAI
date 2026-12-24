@@ -36,6 +36,11 @@ Repo: https://github.com/DHARMAdr/GameAI (working branch `crystal-realms-v0.1`).
 - Touch buttons (roll, talk, block, quests), boss enrage, `tools/make-guide.js`.
 - NOTE: layout changed (landmarks take space), so building ids in OLD saved worlds may differ; start a new world.
 
+### 3f. v0.6.3 - phone controls fix + anime cel-shading
+- **Mobile bug (root cause):** the on-screen joystick graphic sat on top of the touch zone and swallowed the touches, so the game never saw them. Fix: `pointer-events:none` on `.stick` in `web/js/touch.js`. Verified with a phone-emulated touch drag (player moved).
+- **Anime look (partial):** new `web/js/anime.js` gives pack humanoids toon (3-band) shading and ink outlines at load (switch off: localStorage `cr_anime`=0). Face/hair generator exists but is disabled (`FACE=false`) because pack heads differ (helmets etc.). True anime faces need new head meshes made in Blender.
+- OpenFX (MIT, 2D pixel effects) reviewed as inspiration only; credited in THIRD_PARTY_NOTICES.md.
+
 ## 3e. v0.6.2 (latest) - realistic heroes and softer light
 - `realheroes.js`: 3 skeleton-animated heroes with real idle/walk/run/punch/death clips (Expressive Robot CC0, Cesium Man CC-BY, Red Fox CC-BY/CC0). Ids REAL_robot / REAL_man / REAL_fox; pick them in Profile > filter "Realistic". Same interface as the 3D-PACK Creature, so abilities, sword code and the picker work. Credits in `web/assets/real/CREDITS.txt` and the in-app Credits tab (CC-BY needs attribution).
 - Image-based light (`RoomEnvironment`, strength 0.3, off on Low quality): shadows are no longer pitch black and materials read better. Biggest visual gain of this round.

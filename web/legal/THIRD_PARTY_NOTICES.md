@@ -15,3 +15,6 @@
 | Electron, Capacitor | desktop / Android wrappers | MIT |
 | Jolt Physics (jrouwe), Effekseer | reviewed only; **not** included in the game | MIT |
 CC0 text: https://creativecommons.org/publicdomain/zero/1.0/
+
+## OpenFX (inspiration only)
+OpenFX by Selim.py (https://github.com/selimagirel/openfx, MIT licence) is a 2D pixel-art effects editor. No code or art from it is copied in v0.6.3; it was reviewed as a reference for slash/hit effect timing and HUD ideas.

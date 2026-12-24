@@ -19,7 +19,7 @@ export const isTouch = () => (typeof matchMedia === 'function' && matchMedia('(p
 const CSS = `
 #touch{position:fixed;inset:0;z-index:9;display:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #touch .zone{position:absolute;top:0;bottom:0;touch-action:none}
-#touch .stick{position:absolute;left:28px;bottom:28px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.10);border:2px solid rgba(255,255,255,.35)}
+#touch .stick{pointer-events:none;position:absolute;left:28px;bottom:28px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.10);border:2px solid rgba(255,255,255,.35)}
 #touch .knob{position:absolute;left:35px;top:35px;width:60px;height:60px;border-radius:50%;background:rgba(255,255,255,.38)}
 #touch .b{position:absolute;width:58px;height:58px;border-radius:50%;background:rgba(20,22,34,.6);border:2px solid rgba(255,255,255,.4);color:#fff;font:600 13px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;touch-action:none}
 #touch .b.on{background:rgba(255,255,255,.4)}

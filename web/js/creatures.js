@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
+import { animeify } from './anime.js';
 import { addRealEntries, isRealId, loadRealCreature } from './realheroes.js';
 
 const BASE = 'assets/pack/';
@@ -80,7 +81,7 @@ export class Creature {
   hit() { this.flash = 1; this.setEmissive(1); }
   /* tint every material red for a moment (materials are cloned the first time so other copies are not affected) */
   setEmissive(k) {
-    if (!this.owned) { this.owned = true; this.root.traverse((o) => { if (o.isMesh) o.material = o.material.clone(); }); }
+    if (!this.owned) { this.owned = true; this.root.traverse((o) => { if (o.isMesh && !o.userData.anime) o.material = o.material.clone(); }); }
     this.root.traverse((o) => { if (o.isMesh && o.material.emissive) { if (!o.material.userData.e0) o.material.userData.e0 = o.material.emissive.clone(); o.material.emissive.copy(o.material.userData.e0).lerp(new THREE.Color(0xff2a2a), k); } });
   }
   dispose() { /* geometry and materials are shared with the cache; nothing to free per clone except cloned materials */ if (this.owned) this.root.traverse((o) => { if (o.isMesh) o.material.dispose(); }); }
@@ -89,7 +90,10 @@ export class Creature {
 /* Download (once) and clone a creature by catalog id. Resolves to a Creature. */
 export async function loadCreature(id) {
   await loadCatalog(); if (isRealId(id)) return loadRealCreature(id); const e = Catalog.byId.get(id); if (!e) throw new Error('unknown creature ' + id);
-  const scene = await loadScene(e); return new Creature(e, skClone(scene));
+  const scene = await loadScene(e); const c = new Creature(e, skClone(scene));
+  /* humanoids get the anime cel-shaded look unless the player switched it off (localStorage cr_anime = 0) */
+  let off = false; try { off = localStorage.getItem('cr_anime') === '0'; } catch (_) { /* ignore */ }
+  return e.g === 'human' && !off ? animeify(c, id) : c;
 }
 
 /* ---- picking creatures for the world ---- */
